@@ -4,12 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Estadísticas - Pizzas ECOS</title>
-    <link rel="icon" type="image/jpeg" href="images/ecoslogo.jpeg">
+    <link rel="icon" type="image/jpeg" href="images/ecosLogo.jpeg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/styles.css">
     <link rel="stylesheet" href="css/estadisticas.css">
+    <link rel="stylesheet" href="css/skeleton.css">
 </head>
 <body>
     <!-- Loading Overlay -->
@@ -341,26 +342,7 @@
         </div>
     </footer>
 
-    <script>
-        // Update footer with user status
-        document.addEventListener('DOMContentLoaded', () => {
-            const token = getCookie('authToken');
-            const userStatusFooter = document.getElementById('userStatusFooter');
-            
-            if (token && userStatusFooter) {
-                try {
-                    const payload = JSON.parse(atob(token.split('.')[1]));
-                    userStatusFooter.textContent = payload.username;
-                    userStatusFooter.classList.add('registered');
-                } catch (e) {
-                    userStatusFooter.textContent = 'sin registrar';
-                }
-            }
-        });
-    </script>
-    <script src="js/env.js"></script>
-    <script src="js/api-service.js"></script>
-    <script src="js/estadisticas.js"></script>
+    <script type="module" src="js/pages/stats-page.js"></script>
     <!-- Bottom Navbar -->
     <nav class="bottom-navbar">
         <a href="index.html" class="nav-btn">

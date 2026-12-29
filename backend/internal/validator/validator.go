@@ -1,0 +1,413 @@
+package validator
+
+import (
+	"fmt"
+	"strings"
+	"unicode"
+
+	"pizzas-ecos/internal/domain"
+	"pizzas-ecos/internal/sanitizer"
+)
+
+const (
+	MaxItemsPerSale    = 50
+	MaxQuantityPerItem = 100
+	MaxProductPrice    = 1000000.0
+	MaxPaginationLimit = 100
+	DefaultPageLimit   = 10
+	MaxPasswordBytes   = 72
+)
+
+var (
+	allowedPaymentMethods = map[string]bool{
+		"efectivo":      true,
+		"tarjeta":       true,
+		"transferencia": true,
+		"qr":            true,
+	}
+	allowedUpdatePayments = map[string]bool{
+		"efectivo":      true,
+		"transferencia": true,
+		"tarjeta":       true,
+		"qr":            true,
+	}
+	allowedSaleStates = map[string]bool{
+		"sin_pagar": true,
+		"pagada":    true,
+		"entregada": true,
+		"cancelada": true,
+	}
+	allowedDeliveryTypes = map[string]bool{
+		"retiro":   true,
+		"envio":    true,
+		"delivery": true,
+	}
+	allowedRoles = map[string]bool{
+		"admin":    true,
+		"vendedor": true,
+	}
+)
+
+// ValidationError represents a single field-level validation failure.
+type ValidationError struct {
+	Field   string
+	Message string
+}
+
+// Result collects validation errors across all fields of a request.
+type Result struct {
+	Errors []ValidationError
+}
+
+// Add appends a field validation error.
+func (r *Result) Add(field, message string) {
+	r.Errors = append(r.Errors, ValidationError{Field: field, Message: message})
+}
+
+// IsValid returns true when no validation errors were recorded.
+func (r *Result) IsValid() bool {
+	return len(r.Errors) == 0
+}
+
+// Message returns a concatenated error string suitable for API responses.
+func (r *Result) Message() string {
+	if len(r.Errors) == 0 {
+		return ""
+	}
+	parts := make([]string, len(r.Errors))
+	for i, e := range r.Errors {
+		parts[i] = fmt.Sprintf("%s: %s", e.Field, e.Message)
+	}
+	return strings.Join(parts, "; ")
+}
+
+// SanitizeAndValidateCreateSale normalizes and validates a sale creation payload.
+func SanitizeAndValidateCreateSale(req *domain.CreateSaleRequest) *Result {
+	res := &Result{}
+	if req == nil {
+		res.Add("request", "solicitud requerida")
+		return res
+	}
+
+	req.Vendedor = sanitizer.Text(req.Vendedor)
+	req.Cliente = sanitizer.Text(req.Cliente)
+	req.PaymentMethod = sanitizer.Enum(req.PaymentMethod)
+	req.Estado = sanitizer.Enum(req.Estado)
+	req.TipoEntrega = sanitizer.Enum(req.TipoEntrega)
+
+	if req.Vendedor == "" {
+		res.Add("vendedor", "vendedor es requerido")
+	} else if len([]rune(req.Vendedor)) < 2 || len([]rune(req.Vendedor)) > 100 {
+		res.Add("vendedor", "nombre de vendedor debe tener entre 2 y 100 caracteres")
+	}
+
+	if req.Cliente == "" {
+		res.Add("cliente", "cliente es requerido")
+	} else if len([]rune(req.Cliente)) < 2 || len([]rune(req.Cliente)) > 100 {
+		res.Add("cliente", "nombre de cliente debe tener entre 2 y 100 caracteres")
+	}
+
+	validatePhone(int(req.TelefonoCliente), "telefono_cliente", res)
+
+	if len(req.Items) == 0 {
+		res.Add("items", "al menos un producto es requerido")
+	} else if len(req.Items) > MaxItemsPerSale {
+		res.Add("items", fmt.Sprintf("demasiados items (máximo %d)", MaxItemsPerSale))
+	} else {
+		for i := range req.Items {
+			req.Items[i].Tipo = sanitizer.Enum(req.Items[i].Tipo)
+			if req.Items[i].ProductID <= 0 {
+				res.Add(fmt.Sprintf("items[%d].product_id", i), "ID de producto inválido")
+			}
+			if req.Items[i].Cantidad <= 0 || req.Items[i].Cantidad > MaxQuantityPerItem {
+				res.Add(fmt.Sprintf("items[%d].cantidad", i), fmt.Sprintf("cantidad debe estar entre 1 y %d", MaxQuantityPerItem))
+			}
+			if req.Items[i].Precio < 0 {
+				res.Add(fmt.Sprintf("items[%d].precio", i), "precio no puede ser negativo")
+			}
+		}
+	}
+
+	if !allowedPaymentMethods[req.PaymentMethod] {
+		res.Add("payment_method", "método de pago inválido")
+	}
+
+	if req.Estado == "" {
+		req.Estado = "sin_pagar"
+	} else if !allowedSaleStates[req.Estado] {
+		res.Add("estado", "estado inválido")
+	}
+
+	if req.TipoEntrega == "" {
+		req.TipoEntrega = "retiro"
+	} else if !allowedDeliveryTypes[req.TipoEntrega] {
+		res.Add("tipo_entrega", "tipo de entrega inválido")
+	}
+
+	return res
+}
+
+// SanitizeAndValidateUpdateSale normalizes and validates a typed sale update payload.
+func SanitizeAndValidateUpdateSale(req *domain.UpdateSaleRequest) *Result {
+	res := &Result{}
+	if req == nil {
+		res.Add("request", "solicitud requerida")
+		return res
+	}
+
+	req.Estado = sanitizer.Enum(req.Estado)
+	req.PaymentMethod = sanitizer.Enum(req.PaymentMethod)
+	req.TipoEntrega = sanitizer.Enum(req.TipoEntrega)
+
+	if !allowedSaleStates[req.Estado] {
+		res.Add("estado", "estado inválido")
+	}
+	if !allowedUpdatePayments[req.PaymentMethod] {
+		res.Add("payment_method", "método de pago inválido")
+	}
+	if req.TipoEntrega != "" && !allowedDeliveryTypes[req.TipoEntrega] {
+		res.Add("tipo_entrega", "tipo de entrega inválido")
+	}
+
+	if req.Cliente != nil {
+		cleaned := sanitizer.Text(*req.Cliente)
+		*req.Cliente = cleaned
+		if cleaned == "" {
+			res.Add("cliente", "el cliente no puede estar vacío")
+		} else if len([]rune(cleaned)) < 2 || len([]rune(cleaned)) > 100 {
+			res.Add("cliente", "nombre de cliente debe tener entre 2 y 100 caracteres")
+		}
+	}
+
+	if req.TelefonoCliente != nil {
+		validatePhone(int(*req.TelefonoCliente), "telefono_cliente", res)
+	}
+
+	if len(req.Productos) > MaxItemsPerSale {
+		res.Add("productos", fmt.Sprintf("demasiados productos (máximo %d)", MaxItemsPerSale))
+	}
+	for i, item := range req.Productos {
+		if item.ProductoID <= 0 {
+			res.Add(fmt.Sprintf("productos[%d].producto_id", i), "ID de producto inválido")
+		}
+		if item.Cantidad <= 0 || item.Cantidad > MaxQuantityPerItem {
+			res.Add(fmt.Sprintf("productos[%d].cantidad", i), fmt.Sprintf("cantidad debe estar entre 1 y %d", MaxQuantityPerItem))
+		}
+		if item.DetalleID != nil && *item.DetalleID <= 0 {
+			res.Add(fmt.Sprintf("productos[%d].detalle_id", i), "detalle_id inválido")
+		}
+	}
+
+	for i, delID := range req.ProductosEliminar {
+		if delID <= 0 {
+			res.Add(fmt.Sprintf("productos_eliminar[%d]", i), "ID de detalle inválido")
+		}
+	}
+
+	return res
+}
+
+// SanitizeAndValidateCreateProduct normalizes and validates a product creation payload.
+func SanitizeAndValidateCreateProduct(req *domain.CreateProductRequest) *Result {
+	res := &Result{}
+	if req == nil {
+		res.Add("request", "solicitud requerida")
+		return res
+	}
+
+	req.TipoPizza = sanitizer.Text(req.TipoPizza)
+	req.Descripcion = sanitizer.Text(req.Descripcion)
+
+	validateProductFields(req.TipoPizza, req.Descripcion, req.Precio, req.EsCombo, req.Componentes, 0, res)
+	return res
+}
+
+// SanitizeAndValidateUpdateProduct normalizes and validates a product update payload.
+func SanitizeAndValidateUpdateProduct(productID int, req *domain.UpdateProductRequest) *Result {
+	res := &Result{}
+	if req == nil {
+		res.Add("request", "solicitud requerida")
+		return res
+	}
+
+	req.TipoPizza = sanitizer.Text(req.TipoPizza)
+	req.Descripcion = sanitizer.Text(req.Descripcion)
+
+	validateProductFields(req.TipoPizza, req.Descripcion, req.Precio, req.EsCombo, req.Componentes, productID, res)
+	return res
+}
+
+func validateProductFields(name, desc string, price float64, isCombo bool, components []domain.ComboProducto, selfID int, res *Result) {
+	if name == "" {
+		res.Add("tipo_pizza", "tipo de pizza es requerido")
+	} else if len([]rune(name)) < 2 || len([]rune(name)) > 50 {
+		res.Add("tipo_pizza", "tipo de pizza debe tener entre 2 y 50 caracteres")
+	}
+
+	if len([]rune(desc)) > 200 {
+		res.Add("descripcion", "descripción demasiado larga (máximo 200 caracteres)")
+	}
+
+	if price <= 0 || price > MaxProductPrice {
+		res.Add("precio", fmt.Sprintf("precio debe estar entre 0.01 y %.0f", MaxProductPrice))
+	}
+
+	if isCombo {
+		if len(components) == 0 {
+			res.Add("componentes", "un combo debe tener al menos un componente")
+		}
+		for i, c := range components {
+			if c.ProductoID <= 0 {
+				res.Add(fmt.Sprintf("componentes[%d].producto_id", i), "producto_id inválido")
+			}
+			if selfID > 0 && c.ProductoID == selfID {
+				res.Add(fmt.Sprintf("componentes[%d].producto_id", i), "un combo no puede referenciarse a sí mismo")
+			}
+			if c.Cantidad <= 0 || c.Cantidad > MaxQuantityPerItem {
+				res.Add(fmt.Sprintf("componentes[%d].cantidad", i), fmt.Sprintf("cantidad debe estar entre 1 y %d", MaxQuantityPerItem))
+			}
+		}
+	}
+}
+
+// SanitizeAndValidateVendor normalizes and validates a vendor request payload.
+func SanitizeAndValidateVendor(req *domain.VendorRequest) *Result {
+	res := &Result{}
+	if req == nil {
+		res.Add("request", "solicitud requerida")
+		return res
+	}
+
+	req.Nombre = sanitizer.Text(req.Nombre)
+	if req.Nombre == "" {
+		res.Add("nombre", "nombre es requerido")
+	} else if len([]rune(req.Nombre)) < 2 || len([]rune(req.Nombre)) > 100 {
+		res.Add("nombre", "nombre debe tener entre 2 y 100 caracteres")
+	} else if !isValidPersonName(req.Nombre) {
+		res.Add("nombre", "nombre contiene caracteres inválidos")
+	}
+
+	return res
+}
+
+// SanitizeAndValidateLogin normalizes and validates login credentials.
+func SanitizeAndValidateLogin(req *domain.LoginRequest) *Result {
+	res := &Result{}
+	if req == nil {
+		res.Add("request", "solicitud requerida")
+		return res
+	}
+
+	req.Username = sanitizer.Username(req.Username)
+	if req.Username == "" {
+		res.Add("username", "usuario requerido")
+	} else if len([]rune(req.Username)) > 100 {
+		res.Add("username", "usuario demasiado largo")
+	}
+
+	if req.Password == "" {
+		res.Add("password", "contraseña requerida")
+	} else if len(req.Password) < 4 {
+		res.Add("password", "contraseña debe tener al menos 4 caracteres")
+	} else if len([]byte(req.Password)) > MaxPasswordBytes {
+		res.Add("password", "contraseña excede el tamaño máximo permitido")
+	}
+
+	return res
+}
+
+// SanitizeAndValidateCreateUser normalizes and validates new user creation payload.
+func SanitizeAndValidateCreateUser(req *domain.CreateUserRequest) *Result {
+	res := &Result{}
+	if req == nil {
+		res.Add("request", "solicitud requerida")
+		return res
+	}
+
+	req.Username = sanitizer.Username(req.Username)
+	if req.Username == "" {
+		res.Add("username", "usuario requerido")
+	} else if len([]rune(req.Username)) < 3 || len([]rune(req.Username)) > 100 {
+		res.Add("username", "usuario debe tener entre 3 y 100 caracteres")
+	} else if strings.ContainsAny(req.Username, " \t\n\r") {
+		res.Add("username", "usuario no puede contener espacios")
+	}
+
+	if req.Password == "" {
+		res.Add("password", "contraseña requerida")
+	} else if len(req.Password) < 4 {
+		res.Add("password", "contraseña debe tener al menos 4 caracteres")
+	} else if len([]byte(req.Password)) > MaxPasswordBytes {
+		res.Add("password", "contraseña excede el tamaño máximo permitido")
+	}
+
+	return res
+}
+
+// SanitizeAndValidateUpdateUser normalizes and validates user update payload.
+func SanitizeAndValidateUpdateUser(req *domain.UpdateUserRequest) *Result {
+	res := &Result{}
+	if req == nil {
+		res.Add("request", "solicitud requerida")
+		return res
+	}
+
+	req.Username = sanitizer.Username(req.Username)
+	req.Rol = sanitizer.Enum(req.Rol)
+
+	if req.Username == "" {
+		res.Add("username", "usuario requerido")
+	} else if len([]rune(req.Username)) < 3 || len([]rune(req.Username)) > 100 {
+		res.Add("username", "usuario debe tener entre 3 y 100 caracteres")
+	} else if strings.ContainsAny(req.Username, " \t\n\r") {
+		res.Add("username", "usuario no puede contener espacios")
+	}
+
+	if !allowedRoles[req.Rol] {
+		res.Add("rol", "rol debe ser 'admin' o 'vendedor'")
+	}
+
+	if req.Password != "" {
+		if len(req.Password) < 4 {
+			res.Add("password", "contraseña debe tener al menos 4 caracteres")
+		} else if len([]byte(req.Password)) > MaxPasswordBytes {
+			res.Add("password", "contraseña excede el tamaño máximo permitido")
+		}
+	}
+
+	return res
+}
+
+// ClampPagination bounds limit and page into safe ranges to prevent excessive query scans.
+func ClampPagination(limit, page int) (int, int) {
+	if limit <= 0 {
+		limit = DefaultPageLimit
+	}
+	if limit > MaxPaginationLimit {
+		limit = MaxPaginationLimit
+	}
+	if page <= 0 {
+		page = 1
+	}
+	offset := (page - 1) * limit
+	return limit, offset
+}
+
+func validatePhone(tel int, field string, res *Result) {
+	if tel == 0 {
+		return
+	}
+	if tel < 10 || tel > 999999999999999 {
+		res.Add(field, "teléfono debe tener entre 2 y 15 dígitos")
+	}
+}
+
+func isValidPersonName(name string) bool {
+	for _, r := range name {
+		if unicode.IsLetter(r) || r == ' ' || r == '\'' || r == '-' || r == '.' {
+			continue
+		}
+		return false
+	}
+	return true
+}

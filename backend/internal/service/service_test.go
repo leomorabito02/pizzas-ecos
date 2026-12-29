@@ -1,0 +1,213 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"pizzas-ecos/internal/domain"
+	"pizzas-ecos/internal/security"
+)
+
+type fakeTxManager struct {
+	called bool
+}
+
+func (f *fakeTxManager) WithTx(ctx context.Context, fn func(txCtx context.Context) error) error {
+	f.called = true
+	return fn(ctx)
+}
+
+type mockSaleRepo struct {
+	capturedTotal float64
+	capturedItems []domain.ProductItem
+	insertErr     error
+}
+
+func (m *mockSaleRepo) InsertSale(ctx context.Context, clienteID *int, vendedorID int, total float64, paymentMethod, estado, tipoEntrega string) (int, error) {
+	m.capturedTotal = total
+	if m.insertErr != nil {
+		return 0, m.insertErr
+	}
+	return 99, nil
+}
+func (m *mockSaleRepo) InsertSaleDetail(ctx context.Context, ventaID int, item domain.ProductItem) error {
+	m.capturedItems = append(m.capturedItems, item)
+	return nil
+}
+func (m *mockSaleRepo) UpdateSaleHeader(ctx context.Context, ventaID int, estado, paymentMethod, tipoEntrega string) error {
+	return nil
+}
+func (m *mockSaleRepo) UpdateSaleCustomer(ctx context.Context, ventaID, clienteID int) error {
+	return nil
+}
+func (m *mockSaleRepo) DeleteSaleDetails(ctx context.Context, ventaID int, detailIDs []int) error {
+	return nil
+}
+func (m *mockSaleRepo) UpdateSaleDetail(ctx context.Context, ventaID, detailID, cantidad int, subtotal float64) error {
+	return nil
+}
+func (m *mockSaleRepo) RecalculateSaleTotal(ctx context.Context, ventaID int) (float64, error) {
+	return 0, nil
+}
+func (m *mockSaleRepo) GetAllSales(ctx context.Context, includeCancelled bool, limit, offset, vendedorID int) ([]domain.VentaStats, error) {
+	return nil, nil
+}
+func (m *mockSaleRepo) GetSummary(ctx context.Context) (map[string]interface{}, error) {
+	return map[string]interface{}{}, nil
+}
+func (m *mockSaleRepo) GetVendorsWithStats(ctx context.Context) ([]map[string]interface{}, error) {
+	return nil, nil
+}
+
+type mockProductRepo struct {
+	prices map[int]float64
+}
+
+func (m *mockProductRepo) ListActive(ctx context.Context) ([]domain.Producto, error) { return nil, nil }
+func (m *mockProductRepo) GetActivePrice(ctx context.Context, productID int) (float64, error) {
+	p, ok := m.prices[productID]
+	if !ok {
+		return 0, domain.ErrNotFound
+	}
+	return p, nil
+}
+func (m *mockProductRepo) Create(ctx context.Context, req *domain.CreateProductRequest) (int64, error) {
+	return 1, nil
+}
+func (m *mockProductRepo) Update(ctx context.Context, id int, req *domain.UpdateProductRequest) error {
+	return nil
+}
+func (m *mockProductRepo) SoftDelete(ctx context.Context, id int) error { return nil }
+
+type mockVendorRepo struct {
+	id  int
+	err error
+}
+
+func (m *mockVendorRepo) List(ctx context.Context) ([]domain.Vendedor, error) { return nil, nil }
+func (m *mockVendorRepo) GetIDByName(ctx context.Context, name string) (int, error) {
+	return m.id, m.err
+}
+func (m *mockVendorRepo) Create(ctx context.Context, name string) (int64, error) { return 1, nil }
+func (m *mockVendorRepo) Update(ctx context.Context, id int, name string) error  { return nil }
+func (m *mockVendorRepo) Delete(ctx context.Context, id int) error               { return nil }
+
+type mockCustomerRepo struct{}
+
+func (m *mockCustomerRepo) GetByVendor(ctx context.Context) (map[string][]domain.Cliente, error) {
+	return nil, nil
+}
+func (m *mockCustomerRepo) GetByName(ctx context.Context, name string) (int, int, bool, error) {
+	return 10, 0, true, nil
+}
+func (m *mockCustomerRepo) Create(ctx context.Context, name string, phone *int) (int, error) {
+	return 10, nil
+}
+func (m *mockCustomerRepo) UpdatePhone(ctx context.Context, id int, phone *int) error { return nil }
+
+type mockUserRepo struct {
+	user *domain.User
+	hash string
+	err  error
+}
+
+func (m *mockUserRepo) List(ctx context.Context) ([]domain.User, error) { return nil, nil }
+func (m *mockUserRepo) GetByUsername(ctx context.Context, username string) (*domain.User, string, error) {
+	return m.user, m.hash, m.err
+}
+func (m *mockUserRepo) ExistsByUsername(ctx context.Context, username string) (bool, error) {
+	return false, nil
+}
+func (m *mockUserRepo) Create(ctx context.Context, username, passwordHash, role string) (int, error) {
+	return 1, nil
+}
+func (m *mockUserRepo) Update(ctx context.Context, id int, username, passwordHash, role string) error {
+	return nil
+}
+func (m *mockUserRepo) Delete(ctx context.Context, id int) error { return nil }
+
+func TestSaleService_CreateSale_UsesServerSidePrices(t *testing.T) {
+	// Arrange: client tries to tamper price from 2500 to 1
+	txMgr := &fakeTxManager{}
+	saleRepo := &mockSaleRepo{}
+	prodRepo := &mockProductRepo{prices: map[int]float64{1: 2500.0}}
+	vendorRepo := &mockVendorRepo{id: 3}
+	custRepo := &mockCustomerRepo{}
+	svc := NewSaleService(txMgr, saleRepo, prodRepo, vendorRepo, custRepo)
+
+	req := &domain.CreateSaleRequest{
+		Vendedor:      "Juan Pérez",
+		Cliente:       "María García",
+		PaymentMethod: "efectivo",
+		Estado:        "pagada",
+		TipoEntrega:   "retiro",
+		Items: []domain.ProductItem{
+			{ProductID: 1, Cantidad: 3, Precio: 1.0, Total: 3.0}, // tampered
+		},
+	}
+
+	// Act
+	saleID, err := svc.CreateSale(context.Background(), req)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("CreateSale() error = %v", err)
+	}
+	if !txMgr.called {
+		t.Error("CreateSale() must execute inside TxManager")
+	}
+	if saleID != 99 {
+		t.Errorf("saleID = %d, want 99", saleID)
+	}
+	if saleRepo.capturedTotal != 7500.0 {
+		t.Errorf("capturedTotal = %.2f, want 7500.00 (server-side price)", saleRepo.capturedTotal)
+	}
+	if len(saleRepo.capturedItems) != 1 || saleRepo.capturedItems[0].Precio != 2500.0 {
+		t.Errorf("unexpected captured items: %+v", saleRepo.capturedItems)
+	}
+}
+
+func TestSaleService_CreateSale_RejectsUnknownProduct(t *testing.T) {
+	// Arrange
+	svc := NewSaleService(&fakeTxManager{}, &mockSaleRepo{}, &mockProductRepo{prices: map[int]float64{}}, &mockVendorRepo{id: 1}, &mockCustomerRepo{})
+	req := &domain.CreateSaleRequest{
+		Vendedor: "Juan", Cliente: "Ana",
+		Items: []domain.ProductItem{{ProductID: 999, Cantidad: 1}},
+	}
+
+	// Act
+	_, err := svc.CreateSale(context.Background(), req)
+
+	// Assert
+	if !errors.Is(err, domain.ErrValidation) {
+		t.Errorf("expected ErrValidation, got %v", err)
+	}
+}
+
+func TestAuthService_Login(t *testing.T) {
+	// Arrange
+	hash, _ := security.HashPassword("secret123")
+	jwtMgr, _ := security.NewJWTManager([]byte("super-strong-test-secret-key-32bytes"), "pizzas-ecos", time.Hour)
+	svc := NewAuthService(&mockUserRepo{
+		user: &domain.User{ID: 1, Username: "admin", Rol: "admin"},
+		hash: hash,
+	}, jwtMgr)
+
+	// Act: valid password
+	resp, err := svc.Login(context.Background(), "admin", "secret123")
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Login() unexpected error: %v", err)
+	}
+	if resp.Token == "" || resp.User.Username != "admin" {
+		t.Errorf("unexpected login response: %+v", resp)
+	}
+
+	// Act: invalid password
+	if _, err := svc.Login(context.Background(), "admin", "wrongpass"); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Errorf("expected ErrUnauthorized for wrong password, got %v", err)
+	}
+}

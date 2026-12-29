@@ -1,0 +1,96 @@
+package validator
+
+import (
+	"testing"
+
+	"pizzas-ecos/internal/domain"
+)
+
+func TestSanitizeAndValidateCreateSale(t *testing.T) {
+	// Arrange
+	req := &domain.CreateSaleRequest{
+		Vendedor:        "  <b>Juan Pérez</b> ",
+		Cliente:         "  María\x00 García ",
+		TelefonoCliente: 1123456789,
+		Items: []domain.ProductItem{
+			{ProductID: 1, Cantidad: 2, Precio: 100},
+		},
+		PaymentMethod: " EFECTIVO ",
+		Estado:        "",
+		TipoEntrega:   " DELIVERY ",
+	}
+
+	// Act
+	res := SanitizeAndValidateCreateSale(req)
+
+	// Assert
+	if !res.IsValid() {
+		t.Fatalf("expected valid sale, got errors: %s", res.Message())
+	}
+	if req.Vendedor != "Juan Pérez" {
+		t.Errorf("Vendedor = %q, want Juan Pérez", req.Vendedor)
+	}
+	if req.Cliente != "María García" {
+		t.Errorf("Cliente = %q, want María García", req.Cliente)
+	}
+	if req.PaymentMethod != "efectivo" || req.Estado != "sin_pagar" || req.TipoEntrega != "delivery" {
+		t.Errorf("unexpected normalized enums: %+v", req)
+	}
+}
+
+func TestSanitizeAndValidateCreateSale_RejectsInvalidInputs(t *testing.T) {
+	// Arrange
+	req := &domain.CreateSaleRequest{
+		Vendedor:        "",
+		Cliente:         "A",
+		TelefonoCliente: 5,
+		Items:           []domain.ProductItem{},
+		PaymentMethod:   "bitcoin",
+		Estado:          "hacked",
+		TipoEntrega:     "drone",
+	}
+
+	// Act
+	res := SanitizeAndValidateCreateSale(req)
+
+	// Assert
+	if res.IsValid() {
+		t.Fatal("expected validation failure")
+	}
+	if len(res.Errors) < 6 {
+		t.Errorf("expected multiple validation errors, got %d: %s", len(res.Errors), res.Message())
+	}
+}
+
+func TestSanitizeAndValidateUpdateProduct_RejectsSelfCombo(t *testing.T) {
+	// Arrange
+	req := &domain.UpdateProductRequest{
+		TipoPizza: "Combo Loco",
+		Precio:    5000,
+		EsCombo:   true,
+		Componentes: []domain.ComboProducto{
+			{ProductoID: 42, Cantidad: 1},
+		},
+	}
+
+	// Act
+	res := SanitizeAndValidateUpdateProduct(42, req)
+
+	// Assert
+	if res.IsValid() {
+		t.Fatal("expected error when combo references itself")
+	}
+}
+
+func TestClampPagination(t *testing.T) {
+	// Arrange & Act
+	limit, offset := ClampPagination(99999, -5)
+
+	// Assert
+	if limit != MaxPaginationLimit {
+		t.Errorf("limit = %d, want %d", limit, MaxPaginationLimit)
+	}
+	if offset != 0 {
+		t.Errorf("offset = %d, want 0", offset)
+	}
+}

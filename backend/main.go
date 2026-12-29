@@ -1,85 +1,134 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"log"
 	"net/http"
-	"os"
-	"strings"
+	"os/signal"
+	"syscall"
 	"time"
 
-	"pizzas-ecos/config"
-	"pizzas-ecos/logger"
-	"pizzas-ecos/middleware"
-	"pizzas-ecos/ratelimit"
-	"pizzas-ecos/routes"
-	"pizzas-ecos/security"
+	"pizzas-ecos/internal/config"
+	"pizzas-ecos/internal/controller"
+	"pizzas-ecos/internal/logger"
+	"pizzas-ecos/internal/middleware"
+	"pizzas-ecos/internal/repository"
+	"pizzas-ecos/internal/router"
+	"pizzas-ecos/internal/security"
+	"pizzas-ecos/internal/service"
 )
 
-func initDB() error {
-	return config.InitDB()
-}
+const (
+	maxBodyBytes          = 1 << 20 // 1 MB
+	globalRateLimit       = 100
+	globalRateWindow      = time.Second
+	globalBlockDuration   = 1 * time.Minute
+	loginRateLimit        = 10
+	loginRateWindow       = time.Minute
+	loginBlockDuration    = 5 * time.Minute
+	maxRateLimiterEntries = 10000
+	tokenTTL              = 8 * time.Hour
+	shutdownTimeout       = 15 * time.Second
+)
 
 func main() {
-	// v2: CORS middleware fully enabled - no origin restrictions
-	// All origins allowed for testing
-
-	// 1. Base de datos
-	if err := initDB(); err != nil {
-		log.Fatalf("❌ Error inicializando BD: %v", err)
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatalf("configuration error: %v", err)
 	}
 
-	// 2. Router
-	mux := http.NewServeMux()
-	apiRouter := routes.SetupRoutes()
-	apiRouter.Register(mux)
+	rootCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 
-	logger.Info("Rutas registradas", map[string]interface{}{
-		"count": len(apiRouter.GetRoutes()),
+	db, err := config.InitDB(rootCtx, cfg)
+	if err != nil {
+		log.Fatalf("database initialization error: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+
+	cryptoSvc, err := security.NewCryptoService(cfg.EncryptionKey, cfg.HMACKey)
+	if err != nil {
+		log.Fatalf("crypto initialization error: %v", err)
+	}
+
+	jwtManager, err := security.NewJWTManager(cfg.JWTSecret, "pizzas-ecos", tokenTTL)
+	if err != nil {
+		log.Fatalf("jwt initialization error: %v", err)
+	}
+
+	// Repositories & transaction manager
+	txManager := repository.NewSQLTxManager(db, cfg.QueryTimeout)
+	saleRepo := repository.NewPostgresSaleRepository(db, cryptoSvc, cfg.QueryTimeout)
+	productRepo := repository.NewPostgresProductRepository(db, cfg.QueryTimeout)
+	vendorRepo := repository.NewPostgresVendorRepository(db, cryptoSvc, cfg.QueryTimeout)
+	customerRepo := repository.NewPostgresCustomerRepository(db, cryptoSvc, cfg.QueryTimeout)
+	userRepo := repository.NewPostgresUserRepository(db, cryptoSvc, cfg.QueryTimeout)
+	adminRepo := repository.NewPostgresAdminRepository(db, cfg.QueryTimeout)
+
+	// Services
+	saleSvc := service.NewSaleService(txManager, saleRepo, productRepo, vendorRepo, customerRepo)
+	productSvc := service.NewProductService(txManager, productRepo)
+	vendorSvc := service.NewVendorService(vendorRepo)
+	userSvc := service.NewUserService(userRepo)
+	authSvc := service.NewAuthService(userRepo, jwtManager)
+	dataSvc := service.NewDataService(txManager, vendorRepo, customerRepo, productRepo, adminRepo)
+
+	// Rate limiters
+	globalLimiter := middleware.NewRateLimiter(globalRateLimit, globalRateWindow, globalBlockDuration, maxRateLimiterEntries)
+	defer globalLimiter.Close()
+
+	loginLimiter := middleware.NewRateLimiter(loginRateLimit, loginRateWindow, loginBlockDuration, maxRateLimiterEntries)
+	defer loginLimiter.Close()
+
+	// Router & Controllers
+	handler := router.New(router.Dependencies{
+		SaleCtrl:       controller.NewSaleController(saleSvc),
+		ProductCtrl:    controller.NewProductController(productSvc),
+		VendorCtrl:     controller.NewVendorController(vendorSvc),
+		UserCtrl:       controller.NewUserController(userSvc),
+		AuthCtrl:       controller.NewAuthController(authSvc),
+		DataCtrl:       controller.NewDataController(dataSvc),
+		JWTManager:     jwtManager,
+		GlobalLimiter:  globalLimiter,
+		LoginLimiter:   loginLimiter,
+		AllowedOrigins: cfg.CORSAllowedOrigins,
+		TrustedProxies: cfg.TrustedProxies,
+		MaxBodyBytes:   maxBodyBytes,
 	})
-
-	// 3. Seguridad y control
-	limiter := ratelimit.NewRateLimiter(50)
-	ddosDetector := security.NewDDoSDetector(500, 10*time.Second)
-
-	// 4. CORS origins - TEMPORARILY ALLOWING ALL FOR DEBUGGING
-	corsOrigins := []string{os.Getenv("CORS_ALLOWED_ORIGINS")}
-
-	if env := os.Getenv("CORS_ALLOWED_ORIGINS"); env != "" {
-		corsOrigins = strings.Split(env, ",")
-	}
-
-	// 5. Middleware chain (CRITICAL: CORS must be FIRST after Recovery to handle OPTIONS)
-	handler := http.Handler(mux)
-
-	handler = middleware.RecoveryMiddleware(handler)
-	handler = middleware.CORSMiddleware(corsOrigins)(handler)
-	handler = middleware.AuthMiddleware(handler)
-	handler = middleware.LoggingMiddleware(handler)
-	handler = ratelimit.Middleware(limiter)(handler)
-	handler = security.Middleware(ddosDetector)(handler)
-
-	// 6. Server
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8080"
-	}
 
 	server := &http.Server{
-		Addr:         ":" + port,
-		Handler:      handler,
-		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 15 * time.Second,
-		IdleTimeout:  60 * time.Second,
+		Addr:              ":" + cfg.Port,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
-	logger.Info("Servidor iniciado", map[string]interface{}{
-		"port": port,
-		"env":  os.Getenv("GO_ENV"),
-	})
-
-	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		logger.Error("Error crítico del servidor", "SERVER_ERROR", map[string]interface{}{
-			"error": err.Error(),
+	errCh := make(chan error, 1)
+	go func() {
+		logger.Info("Server started", map[string]interface{}{
+			"port": cfg.Port,
+			"env":  cfg.Env,
 		})
+		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+		}
+		close(errCh)
+	}()
+
+	select {
+	case err := <-errCh:
+		if err != nil {
+			logger.Error("Critical server error", "SERVER_ERROR", map[string]interface{}{"error": err.Error()})
+		}
+	case <-rootCtx.Done():
+		logger.Info("Shutdown signal received", nil)
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			logger.Error("Graceful shutdown failed", "SHUTDOWN_ERROR", map[string]interface{}{"error": err.Error()})
+		}
 	}
 }

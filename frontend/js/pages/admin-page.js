@@ -1,0 +1,647 @@
+import { createAppContainer } from '../core/container.js';
+import { clearChildren, el, formatEstado, preventActiveNavReload } from '../core/dom.js';
+import { validateProductInput, validateUserInput, validateVendorInput } from '../core/validators.js';
+import { renderTableBlockSkeleton } from '../ui/skeletons.js';
+
+export function initAdminPage(container = createAppContainer()) {
+    const { api, auth } = container;
+
+    const state = {
+        usuariosCache: [],
+        productosCache: [],
+        productIdToDelete: null,
+        vendedorIdToDelete: null,
+        usersListenersBound: false
+    };
+
+    const adminRoot = document.querySelector('.admin-container');
+    const sidebar = document.querySelector('.sidebar');
+    const sidebarOverlay = document.getElementById('sidebarOverlay');
+    const logoutModal = document.getElementById('logoutModal');
+    const deleteProductModal = document.getElementById('deleteProductModal');
+    const deleteVendedorModal = document.getElementById('deleteVendedorModal');
+
+    function showSuccess(message) {
+        const msg = document.getElementById('successMessage');
+        if (!msg) return;
+        msg.textContent = message;
+        msg.classList.add('show');
+        setTimeout(() => msg.classList.remove('show'), 3000);
+    }
+
+    function showError(message) {
+        const msg = document.getElementById('errorMessage');
+        if (!msg) return;
+        msg.textContent = message;
+        msg.classList.add('show');
+        setTimeout(() => msg.classList.remove('show'), 3500);
+    }
+
+    function closeSidebar() {
+        sidebar?.classList.remove('open');
+        sidebarOverlay?.classList.remove('open');
+    }
+
+    function toggleSidebar() {
+        sidebar?.classList.toggle('open');
+        sidebarOverlay?.classList.toggle('open');
+    }
+
+    function showSection(section) {
+        document.querySelectorAll('.content-section').forEach((s) => s.classList.remove('active'));
+        document.getElementById(section)?.classList.add('active');
+
+        const titles = {
+            dashboard: 'Dashboard',
+            productos: 'Gestión de Productos',
+            vendedores: 'Gestión de Vendedores',
+            usuarios: 'Gestión de Usuarios'
+        };
+        const titleEl = document.getElementById('sectionTitle');
+        if (titleEl) titleEl.textContent = titles[section] || 'Dashboard';
+
+        if (section === 'productos') loadProductos();
+        if (section === 'vendedores') loadVendedores();
+        if (section === 'usuarios') loadUsuarios();
+    }
+
+    // ---- Dashboard (parallel fetch + contextual skeleton) ----
+
+    async function loadDashboard() {
+        const recentContainer = document.getElementById('recentSalesContainer');
+        renderTableBlockSkeleton(recentContainer, 5, 6);
+
+        try {
+            const [statsResp, dataResp] = await Promise.all([
+                api.sales.getStatistics({ limit: 10, page: 1 }),
+                api.data.getInitialData()
+            ]);
+
+            const statsData = statsResp?.data || statsResp || {};
+            const resumen = statsData.resumen || {};
+            const dataInfo = dataResp?.data || dataResp || {};
+
+            const totalVentasEl = document.getElementById('totalVentas');
+            const totalMontoEl = document.getElementById('totalMonto');
+            const totalVendEl = document.getElementById('totalVendedores');
+            if (totalVentasEl) totalVentasEl.textContent = String(resumen.ventas_totales || 0);
+            if (totalMontoEl) totalMontoEl.textContent = `$${(resumen.total_cobrado || 0).toFixed(2)}`;
+            if (totalVendEl) totalVendEl.textContent = String((dataInfo.vendedores || []).length);
+
+            renderRecentSales((statsData.ventas || []).slice(0, 10));
+        } catch (err) {
+            showError(`Error cargando el dashboard: ${err.message}`);
+            if (recentContainer) {
+                clearChildren(recentContainer);
+                recentContainer.appendChild(el('p', { className: 'no-data', text: 'Error cargando ventas recientes' }));
+            }
+        }
+    }
+
+    function renderRecentSales(sales) {
+        const containerEl = document.getElementById('recentSalesContainer');
+        if (!containerEl) return;
+        clearChildren(containerEl);
+
+        if (!sales || sales.length === 0) {
+            containerEl.appendChild(el('p', { className: 'no-data', text: 'No hay ventas registradas' }));
+            return;
+        }
+
+        const tbody = el('tbody', {}, sales.map((v) => {
+            const total = Number(v.total) || 0;
+            return el('tr', { className: v.estado === 'cancelada' ? 'cancelada' : '' }, [
+                el('td', { dataset: { label: 'ID' }, text: `#${v.id}` }),
+                el('td', { dataset: { label: 'Vendedor' }, text: v.vendedor || '' }),
+                el('td', { dataset: { label: 'Cliente' }, text: v.cliente || '' }),
+                el('td', { dataset: { label: 'Total' }, text: `$${total.toFixed(2)}` }),
+                el('td', { dataset: { label: 'Estado' } }, [el('strong', { text: formatEstado(v.estado) })]),
+                el('td', { dataset: { label: 'Fecha' }, text: v.created_at ? new Date(v.created_at).toLocaleDateString() : '-' })
+            ]);
+        }));
+
+        containerEl.appendChild(
+            el('table', {}, [
+                el('thead', {}, [
+                    el('tr', {}, ['ID', 'Vendedor', 'Cliente', 'Total', 'Estado', 'Fecha'].map((h) => el('th', { text: h })))
+                ]),
+                tbody
+            ])
+        );
+    }
+
+    // ---- Products & Combos ----
+
+    function addComponenteRow(formType, productoId = '', cantidad = 1) {
+        const list = document.getElementById(formType === 'new' ? 'newProductComponentesList' : 'editProductComponentesList');
+        if (!list) return;
+
+        const select = el('select', {
+            className: `${formType}-comp-select`,
+            required: true,
+            style: { flex: '1', padding: '8px' }
+        }, [
+            el('option', { value: '', text: 'Seleccione producto...' }),
+            ...state.productosCache
+                .filter((p) => !p.es_combo)
+                .map((p) => el('option', {
+                    value: p.id,
+                    selected: p.id === parseInt(productoId, 10),
+                    text: p.tipo_pizza
+                }))
+        ]);
+
+        const qty = el('input', {
+            type: 'number',
+            className: `${formType}-comp-qty`,
+            value: cantidad,
+            min: 1,
+            required: true,
+            style: { width: '80px', padding: '8px' }
+        });
+
+        const removeBtn = el('button', {
+            type: 'button',
+            className: 'btn-small btn-delete btn-remove-component',
+            style: { padding: '8px' },
+            text: '✕'
+        });
+
+        const row = el('div', {
+            className: 'componente-row',
+            style: { display: 'flex', gap: '10px', marginBottom: '10px', alignItems: 'center' }
+        }, [select, qty, removeBtn]);
+
+        list.appendChild(row);
+    }
+
+    function readComboComponents(formType) {
+        const selects = document.querySelectorAll(`.${formType}-comp-select`);
+        const qtys = document.querySelectorAll(`.${formType}-comp-qty`);
+        const list = [];
+        for (let i = 0; i < selects.length; i++) {
+            const prodId = parseInt(selects[i].value, 10);
+            const qty = parseInt(qtys[i]?.value, 10);
+            if (prodId > 0 && qty > 0) {
+                list.push({ producto_id: prodId, cantidad: qty });
+            }
+        }
+        return list;
+    }
+
+    async function loadProductos(bypassCache = false) {
+        const containerEl = document.getElementById('productosTableContainer');
+        renderTableBlockSkeleton(containerEl, 4, 4);
+
+        try {
+            const resp = await api.products.list({ bypassCache });
+            const productos = Array.isArray(resp) ? resp : (resp?.data || []);
+            state.productosCache = productos;
+            clearChildren(containerEl);
+
+            if (productos.length === 0) {
+                containerEl.appendChild(el('p', { className: 'no-data', text: 'No hay productos registrados' }));
+                return;
+            }
+
+            const tbody = el('tbody', {}, productos.map((p) => el('tr', {}, [
+                el('td', { dataset: { label: 'Tipo de Pizza' } }, [el('strong', { text: p.tipo_pizza })]),
+                el('td', { dataset: { label: 'Descripción' }, text: p.descripcion || '-' }),
+                el('td', { dataset: { label: 'Precio' }, text: `$${(p.precio || 0).toFixed(2)}` }),
+                el('td', { dataset: { label: 'Acciones' } }, [
+                    el('button', { type: 'button', className: 'btn-small btn-edit', dataset: { action: 'edit-product', id: p.id }, text: 'Editar' }),
+                    ' ',
+                    el('button', { type: 'button', className: 'btn-small btn-delete', dataset: { action: 'delete-product', id: p.id }, text: 'Eliminar' })
+                ])
+            ])));
+
+            containerEl.appendChild(el('table', {}, [
+                el('thead', {}, [el('tr', {}, ['Tipo de Pizza', 'Descripción', 'Precio', 'Acciones'].map((h) => el('th', { text: h })))]),
+                tbody
+            ]));
+        } catch (err) {
+            clearChildren(containerEl);
+            containerEl.appendChild(el('p', { className: 'no-data', text: 'Error cargando productos' }));
+        }
+    }
+
+    function openEditProductModal(productId) {
+        const prod = state.productosCache.find((p) => p.id === parseInt(productId, 10));
+        if (!prod) return;
+
+        document.getElementById('editProductId').value = String(prod.id);
+        document.getElementById('editProductName').value = prod.tipo_pizza;
+        document.getElementById('editProductDesc').value = prod.descripcion || '';
+        document.getElementById('editProductPrice').value = String(prod.precio);
+
+        const esComboEl = document.getElementById('editProductEsCombo');
+        if (esComboEl) {
+            esComboEl.checked = Boolean(prod.es_combo);
+            document.getElementById('editProductComponentesContainer')?.classList.toggle('hidden', !prod.es_combo);
+        }
+
+        const list = document.getElementById('editProductComponentesList');
+        if (list) {
+            clearChildren(list);
+            if (prod.es_combo && Array.isArray(prod.componentes)) {
+                prod.componentes.forEach((c) => addComponenteRow('edit', c.producto_id, c.cantidad));
+            }
+        }
+
+        document.getElementById('modalEditarProducto')?.classList.remove('hidden');
+    }
+
+    function closeEditProductModal() {
+        document.getElementById('modalEditarProducto')?.classList.add('hidden');
+        document.getElementById('editProductForm')?.reset();
+    }
+
+    // ---- Vendors ----
+
+    async function loadVendedores(bypassCache = false) {
+        const containerEl = document.getElementById('vendedoresTableContainer');
+        renderTableBlockSkeleton(containerEl, 4, 2);
+
+        try {
+            const resp = await api.vendors.list({ bypassCache });
+            const vendedores = Array.isArray(resp) ? resp : (resp?.data || []);
+            clearChildren(containerEl);
+
+            if (vendedores.length === 0) {
+                containerEl.appendChild(el('p', { className: 'no-data', text: 'No hay vendedores registrados' }));
+                return;
+            }
+
+            const tbody = el('tbody', {}, vendedores.map((v) => el('tr', {}, [
+                el('td', { dataset: { label: 'Nombre' } }, [el('strong', { text: v.nombre || 'Sin nombre' })]),
+                el('td', { dataset: { label: 'Acciones' } }, [
+                    el('button', { type: 'button', className: 'btn-small btn-edit', dataset: { action: 'edit-vendor', id: v.id, name: v.nombre || '' }, text: 'Editar' }),
+                    ' ',
+                    el('button', { type: 'button', className: 'btn-small btn-delete', dataset: { action: 'delete-vendor', id: v.id }, text: 'Eliminar' })
+                ])
+            ])));
+
+            containerEl.appendChild(el('table', {}, [
+                el('thead', {}, [el('tr', {}, ['Nombre', 'Acciones'].map((h) => el('th', { text: h })))]),
+                tbody
+            ]));
+        } catch {
+            clearChildren(containerEl);
+            containerEl.appendChild(el('p', { className: 'no-data', text: 'Error cargando vendedores' }));
+        }
+    }
+
+    function openEditVendorModal(id, nombre) {
+        document.getElementById('editVendedorId').value = String(id);
+        document.getElementById('editVendedorName').value = nombre;
+        document.getElementById('modalEditarVendedor')?.classList.remove('hidden');
+    }
+
+    function closeEditVendorModal() {
+        document.getElementById('modalEditarVendedor')?.classList.add('hidden');
+        document.getElementById('editVendedorForm')?.reset();
+    }
+
+    // ---- Users (canonical REST /api/v1/usuarios) ----
+
+    async function loadUsuarios() {
+        const containerEl = document.getElementById('usuariosTableContainer');
+        renderTableBlockSkeleton(containerEl, 3, 2);
+
+        try {
+            const resp = await api.users.list();
+            const usuarios = Array.isArray(resp) ? resp : (resp?.data || []);
+            state.usuariosCache = usuarios;
+            clearChildren(containerEl);
+
+            if (usuarios.length === 0) {
+                containerEl.appendChild(el('p', { className: 'no-data', text: 'No hay usuarios registrados' }));
+                return;
+            }
+
+            const tbody = el('tbody', {}, usuarios.map((u) => el('tr', {}, [
+                el('td', { dataset: { label: 'Usuario' } }, [el('strong', { text: u.username })]),
+                el('td', { dataset: { label: 'Acciones' } }, [
+                    el('button', { type: 'button', className: 'btn-small btn-edit', dataset: { action: 'edit-user', id: u.id }, text: 'Editar' }),
+                    ' ',
+                    el('button', { type: 'button', className: 'btn-small btn-delete', dataset: { action: 'delete-user', id: u.id }, text: 'Eliminar' })
+                ])
+            ])));
+
+            containerEl.appendChild(el('table', { className: 'admin-table' }, [
+                el('thead', {}, [el('tr', {}, ['Usuario', 'Acciones'].map((h) => el('th', { text: h })))]),
+                tbody
+            ]));
+        } catch (err) {
+            clearChildren(containerEl);
+            containerEl.appendChild(el('p', { className: 'no-data', text: 'Error cargando usuarios' }));
+            showError(err.message || 'Error al cargar usuarios');
+        }
+    }
+
+    function openEditUserModal(id) {
+        const user = state.usuariosCache.find((u) => u.id === parseInt(id, 10));
+        if (!user) return;
+        const idInput = document.getElementById('editUsuarioId');
+        idInput.value = String(user.id);
+        idInput.dataset.rol = user.rol || 'admin';
+        document.getElementById('editUsuarioUsername').value = user.username;
+        document.getElementById('editUsuarioPassword').value = '';
+        document.getElementById('editUsuarioModal')?.classList.remove('hidden');
+    }
+
+    function closeEditUserModal() {
+        document.getElementById('editUsuarioModal')?.classList.add('hidden');
+        document.getElementById('editUsuarioForm')?.reset();
+    }
+
+    async function deleteUser(id) {
+        if (!window.confirm('¿Estás seguro de que deseas eliminar este usuario?')) return;
+        try {
+            await api.users.delete(id);
+            showSuccess('Usuario eliminado exitosamente');
+            await loadUsuarios();
+        } catch (err) {
+            showError(err.message || 'Error al eliminar usuario');
+        }
+    }
+
+    // ---- Bind all event listeners once ----
+
+    function bindEventListeners() {
+        document.querySelectorAll('.menu-link').forEach((link) => {
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                showSection(link.dataset.section);
+                document.querySelectorAll('.menu-link').forEach((l) => l.classList.remove('active'));
+                link.classList.add('active');
+                closeSidebar();
+            });
+        });
+
+        document.getElementById('hamburgerBtn')?.addEventListener('click', toggleSidebar);
+        sidebarOverlay?.addEventListener('click', closeSidebar);
+
+        const openLogout = () => logoutModal?.classList.remove('hidden');
+        const closeLogout = () => logoutModal?.classList.add('hidden');
+        document.getElementById('logoutBtn')?.addEventListener('click', openLogout);
+        document.getElementById('logoutBtnHeader')?.addEventListener('click', openLogout);
+        document.getElementById('closeLogoutModal')?.addEventListener('click', closeLogout);
+        document.getElementById('cancelLogout')?.addEventListener('click', closeLogout);
+        document.getElementById('confirmLogout')?.addEventListener('click', () => auth.logout());
+        logoutModal?.addEventListener('click', (e) => { if (e.target === logoutModal) closeLogout(); });
+
+        // Delete product modal
+        const closeDelProd = () => { deleteProductModal?.classList.add('hidden'); state.productIdToDelete = null; };
+        document.getElementById('closeDeleteProductModal')?.addEventListener('click', closeDelProd);
+        document.getElementById('cancelDeleteProduct')?.addEventListener('click', closeDelProd);
+        deleteProductModal?.addEventListener('click', (e) => { if (e.target === deleteProductModal) closeDelProd(); });
+        document.getElementById('confirmDeleteProduct')?.addEventListener('click', async () => {
+            if (!state.productIdToDelete) return;
+            try {
+                await api.products.delete(state.productIdToDelete);
+                showSuccess('Producto eliminado exitosamente');
+                closeDelProd();
+                await loadProductos(true);
+            } catch (err) {
+                showError(err.message || 'Error eliminando producto');
+            }
+        });
+
+        // Delete vendor modal
+        const closeDelVend = () => { deleteVendedorModal?.classList.add('hidden'); state.vendedorIdToDelete = null; };
+        document.getElementById('closeDeleteVendedorModal')?.addEventListener('click', closeDelVend);
+        document.getElementById('cancelDeleteVendedor')?.addEventListener('click', closeDelVend);
+        deleteVendedorModal?.addEventListener('click', (e) => { if (e.target === deleteVendedorModal) closeDelVend(); });
+        document.getElementById('confirmDeleteVendedor')?.addEventListener('click', async () => {
+            if (!state.vendedorIdToDelete) return;
+            try {
+                await api.vendors.delete(state.vendedorIdToDelete);
+                showSuccess('Vendedor eliminado exitosamente');
+                closeDelVend();
+                await loadVendedores(true);
+            } catch (err) {
+                showError(err.message || 'Error eliminando vendedor');
+            }
+        });
+
+        // Edit modals close
+        document.getElementById('closeModalProducto')?.addEventListener('click', closeEditProductModal);
+        document.getElementById('cancelModalProducto')?.addEventListener('click', closeEditProductModal);
+        document.getElementById('closeModalVendedor')?.addEventListener('click', closeEditVendorModal);
+        document.getElementById('cancelModalVendedor')?.addEventListener('click', closeEditVendorModal);
+        document.getElementById('closeEditUsuarioModal')?.addEventListener('click', closeEditUserModal);
+        document.getElementById('cancelEditUsuario')?.addEventListener('click', closeEditUserModal);
+
+        // Delegated action buttons & combo component row removal
+        document.addEventListener('click', (e) => {
+            const removeComp = e.target.closest('.btn-remove-component');
+            if (removeComp) {
+                removeComp.closest('.componente-row')?.remove();
+                return;
+            }
+            const btn = e.target.closest('[data-action]');
+            if (!btn) return;
+            const action = btn.dataset.action;
+            const id = btn.dataset.id;
+            if (action === 'edit-product') openEditProductModal(id);
+            else if (action === 'delete-product') { state.productIdToDelete = id; deleteProductModal?.classList.remove('hidden'); }
+            else if (action === 'edit-vendor') openEditVendorModal(id, btn.dataset.name || '');
+            else if (action === 'delete-vendor') { state.vendedorIdToDelete = id; deleteVendedorModal?.classList.remove('hidden'); }
+            else if (action === 'edit-user') openEditUserModal(id);
+            else if (action === 'delete-user') deleteUser(id);
+        });
+
+        // Combo toggles
+        document.getElementById('newProductEsCombo')?.addEventListener('change', (e) => {
+            const box = document.getElementById('newProductComponentesContainer');
+            box?.classList.toggle('hidden', !e.target.checked);
+            if (e.target.checked && document.getElementById('newProductComponentesList')?.children.length === 0) {
+                addComponenteRow('new');
+            }
+        });
+        document.getElementById('btnAddComponenteNew')?.addEventListener('click', () => addComponenteRow('new'));
+
+        document.getElementById('editProductEsCombo')?.addEventListener('change', (e) => {
+            const box = document.getElementById('editProductComponentesContainer');
+            box?.classList.toggle('hidden', !e.target.checked);
+            if (e.target.checked && document.getElementById('editProductComponentesList')?.children.length === 0) {
+                addComponenteRow('edit');
+            }
+        });
+        document.getElementById('btnAddComponenteEdit')?.addEventListener('click', () => addComponenteRow('edit'));
+
+        // Forms
+        document.getElementById('productForm')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const esCombo = Boolean(document.getElementById('newProductEsCombo')?.checked);
+            const payload = {
+                tipo_pizza: (document.getElementById('newProductName')?.value || '').trim(),
+                descripcion: (document.getElementById('newProductDesc')?.value || '').trim(),
+                precio: parseFloat(document.getElementById('newProductPrice')?.value),
+                es_combo: esCombo,
+                componentes: esCombo ? readComboComponents('new') : []
+            };
+            const errMsg = validateProductInput(payload);
+            if (errMsg) { showError(errMsg); return; }
+            try {
+                await api.products.create(payload);
+                showSuccess('Producto creado exitosamente');
+                e.target.reset();
+                document.getElementById('newProductComponentesContainer')?.classList.add('hidden');
+                clearChildren(document.getElementById('newProductComponentesList'));
+                await loadProductos(true);
+            } catch (err) {
+                showError(err.message || 'Error creando producto');
+            }
+        });
+
+        document.getElementById('editProductForm')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('editProductId')?.value;
+            const esCombo = Boolean(document.getElementById('editProductEsCombo')?.checked);
+            const payload = {
+                tipo_pizza: (document.getElementById('editProductName')?.value || '').trim(),
+                descripcion: (document.getElementById('editProductDesc')?.value || '').trim(),
+                precio: parseFloat(document.getElementById('editProductPrice')?.value),
+                activo: true,
+                es_combo: esCombo,
+                componentes: esCombo ? readComboComponents('edit') : []
+            };
+            const errMsg = validateProductInput(payload);
+            if (errMsg) { showError(errMsg); return; }
+            try {
+                await api.products.update(id, payload);
+                showSuccess('Producto actualizado exitosamente');
+                closeEditProductModal();
+                await loadProductos(true);
+            } catch (err) {
+                showError(err.message || 'Error actualizando producto');
+            }
+        });
+
+        document.getElementById('vendedorForm')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const nombre = (document.getElementById('newVendedorName')?.value || '').trim();
+            const errMsg = validateVendorInput(nombre);
+            if (errMsg) { showError(errMsg); return; }
+            try {
+                await api.vendors.create({ nombre });
+                showSuccess('Vendedor creado exitosamente');
+                e.target.reset();
+                await loadVendedores(true);
+            } catch (err) {
+                showError(err.message || 'Error creando vendedor');
+            }
+        });
+
+        document.getElementById('editVendedorForm')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('editVendedorId')?.value;
+            const nombre = (document.getElementById('editVendedorName')?.value || '').trim();
+            const errMsg = validateVendorInput(nombre);
+            if (errMsg) { showError(errMsg); return; }
+            try {
+                await api.vendors.update(id, { nombre });
+                showSuccess('Vendedor actualizado exitosamente');
+                closeEditVendorModal();
+                await loadVendedores(true);
+            } catch (err) {
+                showError(err.message || 'Error actualizando vendedor');
+            }
+        });
+
+        document.getElementById('usuarioForm')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const username = (document.getElementById('newUsuarioUsername')?.value || '').trim();
+            const password = document.getElementById('newUsuarioPassword')?.value || '';
+            const errorDiv = document.getElementById('usuarioFormError');
+            if (errorDiv) { errorDiv.classList.remove('show'); errorDiv.textContent = ''; }
+
+            const errMsg = validateUserInput({ username, password, requirePassword: true });
+            if (errMsg) {
+                if (errorDiv) { errorDiv.textContent = errMsg; errorDiv.classList.add('show'); }
+                showError(errMsg);
+                return;
+            }
+            try {
+                await api.users.create({ username, password });
+                e.target.reset();
+                showSuccess('Admin creado exitosamente');
+                await loadUsuarios();
+            } catch (err) {
+                const msg = err.message || 'Error al crear admin';
+                if (errorDiv) { errorDiv.textContent = msg; errorDiv.classList.add('show'); }
+                showError(msg);
+            }
+        });
+
+        document.getElementById('editUsuarioForm')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const idInput = document.getElementById('editUsuarioId');
+            const id = idInput?.value;
+            const username = (document.getElementById('editUsuarioUsername')?.value || '').trim();
+            const password = document.getElementById('editUsuarioPassword')?.value || '';
+            const rol = idInput?.dataset.rol || 'admin';
+            const errorDiv = document.getElementById('editUsuarioError');
+            if (errorDiv) { errorDiv.classList.remove('show'); errorDiv.textContent = ''; }
+
+            const errMsg = validateUserInput({ username, password, requirePassword: false });
+            if (errMsg) {
+                if (errorDiv) { errorDiv.textContent = errMsg; errorDiv.classList.add('show'); }
+                showError(errMsg);
+                return;
+            }
+            const payload = { username, rol, ...(password ? { password } : {}) };
+            try {
+                await api.users.update(id, payload);
+                closeEditUserModal();
+                showSuccess('Admin actualizado exitosamente');
+                await loadUsuarios();
+            } catch (err) {
+                const msg = err.message || 'Error al actualizar admin';
+                if (errorDiv) { errorDiv.textContent = msg; errorDiv.classList.add('show'); }
+                showError(msg);
+            }
+        });
+
+        document.getElementById('clearDatabaseBtn')?.addEventListener('click', async () => {
+            if (!window.confirm('⚠️ ADVERTENCIA: Esto eliminará TODOS los datos operativos (ventas, detalles, clientes, vendedores y productos) manteniendo los usuarios.\n\n¿Estás seguro?')) return;
+            if (!window.confirm('Esta es la última advertencia. Esta acción NO SE PUEDE DESHACER.\n\n¿Realmente quieres continuar?')) return;
+            try {
+                await api.data.clearDatabase();
+                showSuccess('Base de datos limpiada exitosamente. Recargando...');
+                setTimeout(() => window.location.reload(), 1500);
+            } catch (err) {
+                showError(err.message || 'Error al limpiar la base de datos');
+            }
+        });
+    }
+
+    async function bootstrap() {
+        const user = await auth.requireAdmin();
+        if (!user) return;
+
+        // Reveal admin UI only after backend verified HttpOnly session + admin role.
+        adminRoot?.classList.remove('auth-pending');
+
+        const currentUserEl = document.getElementById('currentUser');
+        const footerBadge = document.getElementById('userStatusFooter');
+        if (currentUserEl) currentUserEl.textContent = user.username;
+        if (footerBadge) {
+            footerBadge.textContent = user.username;
+            footerBadge.classList.add('registered');
+        }
+
+        bindEventListeners();
+        preventActiveNavReload();
+        await loadDashboard();
+    }
+
+    bootstrap();
+    return { state, loadDashboard };
+}
+
+if (typeof document !== 'undefined' && !window.__ECOS_TEST__) {
+    document.addEventListener('DOMContentLoaded', () => initAdminPage());
+}

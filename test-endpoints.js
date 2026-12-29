@@ -158,14 +158,15 @@ async function testHealthCheck() {
  * Pruebas de Autenticación
  */
 async function testAuthLogin() {
-  const loginData = {
-    username: 'admin',
-    password: 'admin123'
-  };
+  const username = process.env.TEST_ADMIN_USER || '';
+  const password = process.env.TEST_ADMIN_PASS || '';
+  if (!username || !password) {
+    return 'TEST_ADMIN_USER and TEST_ADMIN_PASS environment variables are required';
+  }
 
   const response = await makeRequest(`${API_BASE}/auth/login`, {
     method: 'POST',
-    body: loginData
+    body: { username, password }
   });
 
   if (response.status === 200 && response.data && response.data.data && response.data.data.token) {
@@ -265,19 +266,19 @@ async function testUnauthorizedAccess() {
   return response.status === 401 || response.status === 403;
 }
 
-async function testLegacyEndpoints() {
-  // Probar endpoints legacy para backward compatibility
-  const endpoints = [
-    `${API_BASE}/login`, // Legacy login
-    `${API_BASE}/data`,  // Legacy data
-    `${API_BASE}/submit`, // Legacy submit
-    `${API_BASE}/estadisticas` // Legacy stats
+async function testLegacyEndpointsRemoved() {
+  // Verify removed legacy routes return 404
+  const removedEndpoints = [
+    { path: `${API_BASE}/login`, method: 'POST' },
+    { path: `${API_BASE}/submit`, method: 'POST' },
+    { path: `${API_BASE}/estadisticas`, method: 'GET' },
+    { path: `${API_BASE}/estadisticas-sheet`, method: 'GET' }
   ];
 
-  for (const endpoint of endpoints) {
-    const response = await makeRequest(endpoint);
-    if (response.status >= 500) {
-      return `Endpoint ${endpoint} falló con status ${response.status}`;
+  for (const endpoint of removedEndpoints) {
+    const response = await makeRequest(endpoint.path, { method: endpoint.method });
+    if (response.status !== 404) {
+      return `Legacy endpoint ${endpoint.method} ${endpoint.path} returned ${response.status}, expected 404`;
     }
   }
 
@@ -331,12 +332,12 @@ async function testGetVendedores() {
  * Pruebas de Ventas
  */
 async function testGetVentas() {
-  const response = await makeRequest(`${API_BASE}/estadisticas`);
+  const response = await makeRequest(`${API_BASE}/ventas/todas`);
   return validateResponse(response, 200);
 }
 
 async function testGetEstadisticas() {
-  const response = await makeRequest(`${API_BASE}/estadisticas-sheet`);
+  const response = await makeRequest(`${API_BASE}/ventas/estadisticas`);
   return validateResponse(response, 200, (data) => data && data.data && typeof data.data === 'object');
 }
 
@@ -358,7 +359,7 @@ async function testCreateVenta() {
       }],
       payment_method: 'efectivo',
       tipo_entrega: 'retiro',
-      estado: 'pendiente'
+      estado: 'sin_pagar'
     };
 
     const response = await makeRequest(`${API_BASE}/ventas`, {
@@ -432,7 +433,7 @@ async function main() {
   console.log(`\n${colors.bold}🔧 Pruebas Avanzadas${colors.reset}`);
   await runTest('Validaciones de entrada', testValidationErrors);
   // await runTest('Acceso no autorizado', testUnauthorizedAccess); // Temporalmente deshabilitado
-  await runTest('Endpoints legacy', testLegacyEndpoints);
+  await runTest('Endpoints legacy eliminados (404)', testLegacyEndpointsRemoved);
   await runTest('Headers CORS', testCORSHeaders);
   await runTest('Límites de datos', testDataLimits);
 

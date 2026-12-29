@@ -1,44 +1,43 @@
 {
   "name": "pizzas-ecos-frontend",
   "version": "1.0.0",
+  "type": "module",
   "description": "Frontend para el sistema de ventas Pizzas ECOS",
   "main": "index.html",
   "scripts": {
-    "test": "jest",
-    "test:watch": "jest --watch",
-    "test:coverage": "jest --coverage",
+    "test": "NODE_OPTIONS=--experimental-vm-modules jest",
+    "test:watch": "NODE_OPTIONS=--experimental-vm-modules jest --watch",
+    "test:coverage": "NODE_OPTIONS=--experimental-vm-modules jest --coverage",
     "test:integration": "node test-endpoints.js",
-    "lint": "echo 'No linter configured yet'",
-    "serve": "python server.py"
+    "serve": "python3 server.py"
   },
   "jest": {
     "testEnvironment": "jsdom",
+    "transform": {},
     "collectCoverageFrom": [
       "js/**/*.js",
-      "!js/**/*.test.js",
+      "!js/**/__tests__/**/*.js",
       "!node_modules/**"
     ],
-    "coverageThreshold": {},
     "moduleFileExtensions": [
       "js",
       "json"
     ],
     "testMatch": [
-      "**/__tests__/**/*.js",
-      "**/?(*.)+(spec|test).js"
+      "**/__tests__/**/*.test.js"
     ],
     "setupFilesAfterEnv": [
       "<rootDir>/jest.setup.js"
     ],
-    "globals": {
-      "testTimeout": 10000
-    },
     "reporters": [
       "default",
-      ["jest-junit", {
-        "outputDirectory": ".",
-        "outputName": "junit.xml"
-      }]
+      [
+        "jest-junit",
+        {
+          "outputDirectory": ".",
+          "outputName": "junit.xml"
+        }
+      ]
     ]
   },
   "devDependencies": {

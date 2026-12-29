@@ -1,49 +1,104 @@
 #!/usr/bin/env python3
 """
-Servidor simple para desarrollar el frontend
-Ejecuta: python server.py
-Luego abre: http://localhost:5000 o http://<TU_IP>:5000 desde el teléfono
+Local development server for Pizzas ECOS frontend.
+Serves static files on :5000 and reverse-proxies /api/* to the local Go backend (:8080)
+so browser requests are same-origin (matching Netlify production behavior for HttpOnly cookies).
 """
 
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 import os
-import sys
 import socket
+import sys
+import urllib.error
+import urllib.request
 
-class MyHTTPRequestHandler(SimpleHTTPRequestHandler):
+BACKEND_ORIGIN = os.environ.get("BACKEND_ORIGIN", "http://localhost:8080").rstrip("/")
+
+
+class DevProxyHandler(SimpleHTTPRequestHandler):
     def end_headers(self):
-        # Evitar caché para desarrollo
-        self.send_header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
         super().end_headers()
-    
-    def log_message(self, format, *args):
-        # Log más legible
-        print(f"[{self.log_date_time_string()}] {format % args}")
+
+    def _proxy_api(self):
+        target_url = f"{BACKEND_ORIGIN}{self.path}"
+        content_length = int(self.headers.get("Content-Length", "0") or "0")
+        body = self.rfile.read(content_length) if content_length > 0 else None
+
+        forward_headers = {}
+        for header in ("Content-Type", "Authorization", "Cookie", "X-CSRF-Token", "X-Request-ID", "Accept"):
+            val = self.headers.get(header)
+            if val is not None:
+                forward_headers[header] = val
+
+        req = urllib.request.Request(target_url, data=body, headers=forward_headers, method=self.command)
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                self._write_proxy_response(resp.status, resp.headers, resp.read())
+        except urllib.error.HTTPError as err:
+            self._write_proxy_response(err.code, err.headers, err.read())
+        except Exception as exc:
+            msg = f'{{"status":502,"message":"Backend unreachable: {exc}","code":"BAD_GATEWAY"}}'.encode("utf-8")
+            self.send_response(502)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(msg)))
+            self.end_headers()
+            self.wfile.write(msg)
+
+    def _write_proxy_response(self, status, headers, payload):
+        self.send_response(status)
+        for key, value in headers.items():
+            lower = key.lower()
+            if lower in ("transfer-encoding", "connection", "content-length"):
+                continue
+            self.send_header(key, value)
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        if payload:
+            self.wfile.write(payload)
+
+    def do_GET(self):
+        if self.path.startswith("/api/"):
+            return self._proxy_api()
+        return super().do_GET()
+
+    def do_POST(self):
+        if self.path.startswith("/api/"):
+            return self._proxy_api()
+        self.send_error(405)
+
+    def do_PUT(self):
+        if self.path.startswith("/api/"):
+            return self._proxy_api()
+        self.send_error(405)
+
+    def do_DELETE(self):
+        if self.path.startswith("/api/"):
+            return self._proxy_api()
+        self.send_error(405)
+
+    def do_OPTIONS(self):
+        if self.path.startswith("/api/"):
+            return self._proxy_api()
+        self.send_response(204)
+        self.end_headers()
+
 
 if __name__ == "__main__":
-    # Cambia al directorio frontend
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
-    
-    port = 5000
-    server_address = ('0.0.0.0', port)  # Escuchar en todas las interfaces
-    httpd = HTTPServer(server_address, MyHTTPRequestHandler)
-    
-    # Obtener IP local
+    port = int(os.environ.get("PORT", "5000"))
+    httpd = HTTPServer(("0.0.0.0", port), DevProxyHandler)
+
     try:
-        hostname = socket.gethostname()
-        local_ip = socket.gethostbyname(hostname)
-    except:
-        local_ip = "192.168.x.x"
-    
-    print(f"🚀 Frontend sirviendo en:")
-    print(f"   - Local: http://localhost:{port}")
-    print(f"   - Red: http://{local_ip}:{port} (desde otro dispositivo)")
-    print(f"📁 Directorio: {os.getcwd()}")
-    print(f"⚠️  Asegúrate que el backend está corriendo en http://localhost:8080")
-    print("\nPresiona Ctrl+C para detener\n")
-    
+        local_ip = socket.gethostbyname(socket.gethostname())
+    except Exception:
+        local_ip = "127.0.0.1"
+
+    print(f"Frontend dev server listening on http://localhost:{port} (LAN: http://{local_ip}:{port})")
+    print(f"Proxying /api/* -> {BACKEND_ORIGIN}/api/*")
+
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
-        print("\n👋 Servidor detenido")
+        print("\nServer stopped")
         sys.exit(0)

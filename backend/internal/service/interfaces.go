@@ -1,0 +1,50 @@
+package service
+
+import (
+	"context"
+
+	"pizzas-ecos/internal/domain"
+)
+
+// SaleService defines business operations for sales and statistics.
+type SaleService interface {
+	CreateSale(ctx context.Context, req *domain.CreateSaleRequest) (int, error)
+	UpdateSale(ctx context.Context, ventaID int, req *domain.UpdateSaleRequest) error
+	GetStatistics(ctx context.Context, limit, offset int) (map[string]interface{}, error)
+	GetAllSales(ctx context.Context, limit, offset int, vendedor string) ([]domain.VentaStats, error)
+}
+
+// ProductService defines business operations for products and combos.
+type ProductService interface {
+	ListProducts(ctx context.Context) ([]domain.Producto, error)
+	CreateProduct(ctx context.Context, req *domain.CreateProductRequest) (int64, error)
+	UpdateProduct(ctx context.Context, id int, req *domain.UpdateProductRequest) error
+	DeleteProduct(ctx context.Context, id int) error
+}
+
+// VendorService defines business operations for vendors.
+type VendorService interface {
+	ListVendors(ctx context.Context) ([]domain.Vendedor, error)
+	CreateVendor(ctx context.Context, nombre string) (int64, error)
+	UpdateVendor(ctx context.Context, id int, nombre string) error
+	DeleteVendor(ctx context.Context, id int) error
+}
+
+// UserService defines business operations for system users.
+type UserService interface {
+	ListUsers(ctx context.Context) ([]domain.User, error)
+	CreateUser(ctx context.Context, username, password, role string) (int, error)
+	UpdateUser(ctx context.Context, id int, username, password, role string) error
+	DeleteUser(ctx context.Context, id int) error
+}
+
+// AuthService defines authentication and token issuance operations.
+type AuthService interface {
+	Login(ctx context.Context, username, password string) (*domain.LoginResponse, error)
+}
+
+// DataService defines bootstrap data and administrative reset operations.
+type DataService interface {
+	GetInitialData(ctx context.Context) (*domain.DataResponse, error)
+	ClearDatabase(ctx context.Context) error
+}

@@ -14,23 +14,26 @@ package main
 import (
 	"database/sql"
 	"log"
-	"os"
 	"strings"
 
-	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
 
-	"pizzas-ecos/security"
+	"pizzas-ecos/internal/config"
+	"pizzas-ecos/internal/security"
 )
 
 func main() {
-	godotenv.Load()
-
-	if err := security.InitCrypto(); err != nil {
-		log.Fatalf("❌ InitCrypto: %v", err)
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatalf("❌ config.Load: %v", err)
 	}
 
-	db, err := sql.Open("postgres", os.Getenv("DATABASE_URL"))
+	cryptoSvc, err := security.NewCryptoService(cfg.EncryptionKey, cfg.HMACKey)
+	if err != nil {
+		log.Fatalf("❌ NewCryptoService: %v", err)
+	}
+
+	db, err := sql.Open("postgres", cfg.DatabaseURL)
 	if err != nil {
 		log.Fatalf("❌ Abriendo DB: %v", err)
 	}
@@ -42,16 +45,16 @@ func main() {
 
 	log.Println("✅ Conectado a la base de datos")
 
-	migrateVendedores(db)
-	migrateClientes(db)
-	migrateUsuarios(db)
+	migrateVendedores(db, cryptoSvc)
+	migrateClientes(db, cryptoSvc)
+	migrateUsuarios(db, cryptoSvc)
 
 	log.Println("✅ Migración completada exitosamente")
 }
 
 // migrateVendedores encripta nombres de vendedores en texto plano.
 // Detecta si ya están encriptados (Decrypt exitoso) y los omite.
-func migrateVendedores(db *sql.DB) {
+func migrateVendedores(db *sql.DB, cryptoSvc *security.CryptoService) {
 	log.Println("→ Migrando vendedores...")
 	rows, err := db.Query("SELECT id, nombre FROM vendedores")
 	if err != nil {
@@ -70,7 +73,7 @@ func migrateVendedores(db *sql.DB) {
 			log.Fatalf("❌ Scan vendedor: %v", err)
 		}
 		// Si ya está encriptado, omitir
-		if _, err := security.Decrypt(r.nombre); err == nil {
+		if _, err := cryptoSvc.Decrypt(r.nombre); err == nil {
 			log.Printf("  [skip] vendedor %d ya encriptado", r.id)
 			continue
 		}
@@ -79,11 +82,11 @@ func migrateVendedores(db *sql.DB) {
 	rows.Close()
 
 	for _, r := range pending {
-		enc, err := security.Encrypt(r.nombre)
+		enc, err := cryptoSvc.Encrypt(r.nombre)
 		if err != nil {
 			log.Fatalf("❌ Encrypt vendedor %d: %v", r.id, err)
 		}
-		hash := security.HMACField(r.nombre)
+		hash := cryptoSvc.HMACField(r.nombre)
 		if _, err := db.Exec("UPDATE vendedores SET nombre = $1, nombre_hash = $2 WHERE id = $3", enc, hash, r.id); err != nil {
 			log.Fatalf("❌ Update vendedor %d: %v", r.id, err)
 		}
@@ -93,7 +96,7 @@ func migrateVendedores(db *sql.DB) {
 }
 
 // migrateClientes encripta nombres y teléfonos de clientes.
-func migrateClientes(db *sql.DB) {
+func migrateClientes(db *sql.DB, cryptoSvc *security.CryptoService) {
 	log.Println("→ Migrando clientes...")
 	rows, err := db.Query("SELECT id, nombre, COALESCE(telefono, '') FROM clientes")
 	if err != nil {
@@ -112,7 +115,7 @@ func migrateClientes(db *sql.DB) {
 		if err := rows.Scan(&r.id, &r.nombre, &r.telefono); err != nil {
 			log.Fatalf("❌ Scan cliente: %v", err)
 		}
-		if _, err := security.Decrypt(r.nombre); err == nil {
+		if _, err := cryptoSvc.Decrypt(r.nombre); err == nil {
 			log.Printf("  [skip] cliente %d ya encriptado", r.id)
 			continue
 		}
@@ -121,15 +124,15 @@ func migrateClientes(db *sql.DB) {
 	rows.Close()
 
 	for _, r := range pending {
-		encNombre, err := security.Encrypt(r.nombre)
+		encNombre, err := cryptoSvc.Encrypt(r.nombre)
 		if err != nil {
 			log.Fatalf("❌ Encrypt nombre cliente %d: %v", r.id, err)
 		}
-		hash := security.HMACField(r.nombre)
+		hash := cryptoSvc.HMACField(r.nombre)
 
 		trimTel := strings.TrimSpace(r.telefono)
 		if trimTel != "" && trimTel != "0" {
-			encTel, err := security.Encrypt(trimTel)
+			encTel, err := cryptoSvc.Encrypt(trimTel)
 			if err != nil {
 				log.Fatalf("❌ Encrypt telefono cliente %d: %v", r.id, err)
 			}
@@ -153,7 +156,7 @@ func migrateClientes(db *sql.DB) {
 }
 
 // migrateUsuarios encripta usernames de usuarios.
-func migrateUsuarios(db *sql.DB) {
+func migrateUsuarios(db *sql.DB, cryptoSvc *security.CryptoService) {
 	log.Println("→ Migrando usuarios...")
 	rows, err := db.Query("SELECT id, username FROM usuarios")
 	if err != nil {
@@ -171,7 +174,7 @@ func migrateUsuarios(db *sql.DB) {
 		if err := rows.Scan(&r.id, &r.username); err != nil {
 			log.Fatalf("❌ Scan usuario: %v", err)
 		}
-		if _, err := security.Decrypt(r.username); err == nil {
+		if _, err := cryptoSvc.Decrypt(r.username); err == nil {
 			log.Printf("  [skip] usuario %d ya encriptado", r.id)
 			continue
 		}
@@ -180,11 +183,11 @@ func migrateUsuarios(db *sql.DB) {
 	rows.Close()
 
 	for _, r := range pending {
-		enc, err := security.Encrypt(r.username)
+		enc, err := cryptoSvc.Encrypt(r.username)
 		if err != nil {
 			log.Fatalf("❌ Encrypt username %d: %v", r.id, err)
 		}
-		hash := security.HMACField(r.username)
+		hash := cryptoSvc.HMACField(r.username)
 		if _, err := db.Exec(
 			"UPDATE usuarios SET username = $1, username_hash = $2 WHERE id = $3",
 			enc, hash, r.id,

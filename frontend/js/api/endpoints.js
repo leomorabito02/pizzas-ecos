@@ -1,0 +1,219 @@
+/**
+ * Canonical REST API repositories (zero legacy routes).
+ * Each domain repository receives HttpClient and Config via constructor injection.
+ */
+
+export class AuthApi {
+    constructor(http) {
+        this._http = http;
+    }
+
+    login(credentials) {
+        return this._http.request('/auth/login', {
+            method: 'POST',
+            body: JSON.stringify(credentials),
+            skipAuthRedirect: true,
+            invalidatePrefixes: ['']
+        });
+    }
+
+    logout() {
+        return this._http.request('/auth/logout', {
+            method: 'POST',
+            skipAuthRedirect: true,
+            invalidatePrefixes: ['']
+        });
+    }
+
+    me() {
+        return this._http.request('/auth/me', {
+            method: 'GET',
+            skipAuthRedirect: true,
+            bypassCache: true
+        });
+    }
+}
+
+export class DataApi {
+    constructor(http, config) {
+        this._http = http;
+        this._config = config;
+    }
+
+    getInitialData({ bypassCache = false, signal = null } = {}) {
+        return this._http.request('/data', {
+            cacheKey: 'data:initial',
+            cacheTTL: this._config.cacheTTL.data,
+            bypassCache,
+            signal
+        });
+    }
+
+    clearDatabase() {
+        return this._http.request('/limpiar-base-datos', {
+            method: 'POST',
+            invalidatePrefixes: ['']
+        });
+    }
+}
+
+export class SalesApi {
+    constructor(http, config) {
+        this._http = http;
+        this._config = config;
+    }
+
+    create(payload) {
+        return this._http.request('/ventas', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+            invalidatePrefixes: ['sales:', 'stats:', 'data:']
+        });
+    }
+
+    update(id, payload) {
+        return this._http.request(`/ventas/${encodeURIComponent(id)}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload),
+            invalidatePrefixes: ['sales:', 'stats:', 'data:']
+        });
+    }
+
+    getStatistics({ limit = 10, page = 1, bypassCache = false, signal = null } = {}) {
+        const qs = `?limit=${encodeURIComponent(limit)}&page=${encodeURIComponent(page)}`;
+        return this._http.request(`/ventas/estadisticas${qs}`, {
+            cacheKey: `stats:${limit}:${page}`,
+            cacheTTL: this._config.cacheTTL.stats,
+            bypassCache,
+            signal
+        });
+    }
+
+    listAll({ limit = 10, page = 1, vendedor = '', bypassCache = false, signal = null } = {}) {
+        let qs = `?limit=${encodeURIComponent(limit)}&page=${encodeURIComponent(page)}`;
+        if (vendedor) {
+            qs += `&vendedor=${encodeURIComponent(vendedor)}`;
+        }
+        return this._http.request(`/ventas/todas${qs}`, {
+            cacheKey: `sales:${limit}:${page}:${vendedor}`,
+            cacheTTL: this._config.cacheTTL.sales,
+            bypassCache,
+            signal
+        });
+    }
+}
+
+export class ProductsApi {
+    constructor(http, config) {
+        this._http = http;
+        this._config = config;
+    }
+
+    list({ bypassCache = false, signal = null } = {}) {
+        return this._http.request('/productos', {
+            cacheKey: 'products:list',
+            cacheTTL: this._config.cacheTTL.products,
+            bypassCache,
+            signal
+        });
+    }
+
+    create(payload) {
+        return this._http.request('/productos', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+            invalidatePrefixes: ['products:', 'data:', 'stats:']
+        });
+    }
+
+    update(id, payload) {
+        return this._http.request(`/productos/${encodeURIComponent(id)}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload),
+            invalidatePrefixes: ['products:', 'data:', 'stats:']
+        });
+    }
+
+    delete(id) {
+        return this._http.request(`/productos/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+            invalidatePrefixes: ['products:', 'data:', 'stats:']
+        });
+    }
+}
+
+export class VendorsApi {
+    constructor(http, config) {
+        this._http = http;
+        this._config = config;
+    }
+
+    list({ bypassCache = false, signal = null } = {}) {
+        return this._http.request('/vendedores', {
+            cacheKey: 'vendors:list',
+            cacheTTL: this._config.cacheTTL.vendors,
+            bypassCache,
+            signal
+        });
+    }
+
+    create(payload) {
+        return this._http.request('/vendedores', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+            invalidatePrefixes: ['vendors:', 'data:', 'stats:']
+        });
+    }
+
+    update(id, payload) {
+        return this._http.request(`/vendedores/${encodeURIComponent(id)}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload),
+            invalidatePrefixes: ['vendors:', 'data:', 'stats:']
+        });
+    }
+
+    delete(id) {
+        return this._http.request(`/vendedores/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+            invalidatePrefixes: ['vendors:', 'data:', 'stats:']
+        });
+    }
+}
+
+export class UsersApi {
+    constructor(http) {
+        this._http = http;
+    }
+
+    list({ signal = null } = {}) {
+        return this._http.request('/usuarios', {
+            method: 'GET',
+            bypassCache: true,
+            signal
+        });
+    }
+
+    create(payload) {
+        return this._http.request('/usuarios', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+            invalidatePrefixes: []
+        });
+    }
+
+    update(id, payload) {
+        return this._http.request(`/usuarios/${encodeURIComponent(id)}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload),
+            invalidatePrefixes: []
+        });
+    }
+
+    delete(id) {
+        return this._http.request(`/usuarios/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+            invalidatePrefixes: []
+        });
+    }
+}

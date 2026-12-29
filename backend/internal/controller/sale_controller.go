@@ -1,0 +1,105 @@
+package controller
+
+import (
+	"net/http"
+
+	"pizzas-ecos/internal/domain"
+	"pizzas-ecos/internal/logger"
+	"pizzas-ecos/internal/sanitizer"
+	"pizzas-ecos/internal/service"
+	"pizzas-ecos/internal/validator"
+)
+
+// SaleController handles HTTP requests for sales and sales statistics.
+type SaleController struct {
+	saleService service.SaleService
+}
+
+// NewSaleController constructs a SaleController.
+func NewSaleController(saleService service.SaleService) *SaleController {
+	return &SaleController{saleService: saleService}
+}
+
+// Create handles POST /api/v1/ventas.
+func (c *SaleController) Create(w http.ResponseWriter, r *http.Request) {
+	var req domain.CreateSaleRequest
+	if !decodeJSONStrict(w, r, &req) {
+		return
+	}
+
+	if res := validator.SanitizeAndValidateCreateSale(&req); !res.IsValid() {
+		logger.Warn("CreateSale validation failed", map[string]interface{}{"errors": res.Message()})
+		domain.WriteError(w, domain.APIErrBadRequest, res.Message())
+		return
+	}
+
+	saleID, err := c.saleService.CreateSale(r.Context(), &req)
+	if err != nil {
+		logger.Error("CreateSale failed", "SALE_CREATE_ERROR", map[string]interface{}{"error": err.Error()})
+		writeServiceError(w, err, "Error al crear venta")
+		return
+	}
+
+	logger.Info("Sale created", map[string]interface{}{"venta_id": saleID})
+	domain.WriteSuccess(w, http.StatusCreated, map[string]interface{}{"id": saleID}, "Venta creada")
+}
+
+// Update handles PUT /api/v1/ventas/{id}.
+func (c *SaleController) Update(w http.ResponseWriter, r *http.Request) {
+	saleID, ok := parsePathID(r, "id")
+	if !ok {
+		domain.WriteError(w, domain.APIErrBadRequest, "ID de venta inválido")
+		return
+	}
+
+	var req domain.UpdateSaleRequest
+	if !decodeJSONStrict(w, r, &req) {
+		return
+	}
+
+	if res := validator.SanitizeAndValidateUpdateSale(&req); !res.IsValid() {
+		logger.Warn("UpdateSale validation failed", map[string]interface{}{"venta_id": saleID, "errors": res.Message()})
+		domain.WriteError(w, domain.APIErrBadRequest, res.Message())
+		return
+	}
+
+	if err := c.saleService.UpdateSale(r.Context(), saleID, &req); err != nil {
+		logger.Error("UpdateSale failed", "SALE_UPDATE_ERROR", map[string]interface{}{"venta_id": saleID, "error": err.Error()})
+		writeServiceError(w, err, "Error al actualizar venta")
+		return
+	}
+
+	logger.Info("Sale updated", map[string]interface{}{"venta_id": saleID})
+	domain.WriteSuccess(w, http.StatusOK, map[string]interface{}{"id": saleID}, "Venta actualizada")
+}
+
+// GetStatistics handles GET /api/v1/ventas/estadisticas.
+func (c *SaleController) GetStatistics(w http.ResponseWriter, r *http.Request) {
+	limit, offset := parsePagination(r)
+	stats, err := c.saleService.GetStatistics(r.Context(), limit, offset)
+	if err != nil {
+		logger.Error("GetStatistics failed", "STATS_ERROR", map[string]interface{}{"error": err.Error()})
+		writeServiceError(w, err, "Error al obtener estadísticas")
+		return
+	}
+
+	domain.WriteSuccess(w, http.StatusOK, stats, "")
+}
+
+// ListAll handles GET /api/v1/ventas/todas.
+func (c *SaleController) ListAll(w http.ResponseWriter, r *http.Request) {
+	limit, offset := parsePagination(r)
+	vendedor := sanitizer.Text(r.URL.Query().Get("vendedor"))
+
+	ventas, err := c.saleService.GetAllSales(r.Context(), limit, offset, vendedor)
+	if err != nil {
+		logger.Error("ListAllSales failed", "SALES_LIST_ERROR", map[string]interface{}{"error": err.Error()})
+		writeServiceError(w, err, "Error al obtener ventas")
+		return
+	}
+	if ventas == nil {
+		ventas = []domain.VentaStats{}
+	}
+
+	domain.WriteSuccess(w, http.StatusOK, ventas, "")
+}

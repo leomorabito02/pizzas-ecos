@@ -1,48 +1,25 @@
 #!/bin/bash
-# Script que Netlify ejecuta durante el build para inyectar variables de entorno
+# Netlify build script: configures same-origin /api/* reverse proxy per environment.
+set -euo pipefail
 
-# Crear un archivo JavaScript que inyecte la URL del backend
-cat > frontend/backend-config.js << 'EOF'
-(function() {
-    var hostname = window.location.hostname;
-    var backendUrl;
-    
-    if (hostname.indexOf('localhost') !== -1 || hostname.indexOf('127.0.0.1') !== -1) {
-        backendUrl = 'http://localhost:8080/api/v1';
-    } else if (hostname.indexOf('qa-ecos') !== -1) {
-        backendUrl = 'https://pizzas-ecos-backend-qa-872448320700.us-central1.run.app/api/v1';
-    } else if (hostname.indexOf('ecos-ventas-pizzas') !== -1) {
-        backendUrl = 'https://pizzas-ecos-backend-prod-872448320700.us-central1.run.app/api/v1';
-    } else {
-        backendUrl = 'https://pizzas-ecos-backend-qa-872448320700.us-central1.run.app/api/v1';
-    }
-    
-    window.BACKEND_URL = backendUrl;
-    console.log('Backend URL configured: ' + backendUrl);
-})();
+PROD_BACKEND="https://pizzas-ecos-backend-prod-872448320700.us-central1.run.app"
+QA_BACKEND="https://pizzas-ecos-backend-qa-872448320700.us-central1.run.app"
+
+SITE_URL="${URL:-${DEPLOY_PRIME_URL:-}}"
+DEPLOY_CONTEXT="${CONTEXT:-}"
+
+if [ -n "${BACKEND_ORIGIN:-}" ]; then
+  TARGET_BACKEND="${BACKEND_ORIGIN%/}"
+elif echo "${SITE_URL}" | grep -q "qa-ecos"; then
+  TARGET_BACKEND="${QA_BACKEND}"
+elif [ "${DEPLOY_CONTEXT}" = "production" ] || echo "${SITE_URL}" | grep -q "ecos-ventas-pizzas"; then
+  TARGET_BACKEND="${PROD_BACKEND}"
+else
+  TARGET_BACKEND="${QA_BACKEND}"
+fi
+
+cat > frontend/_redirects <<EOF
+/api/*  ${TARGET_BACKEND}/api/:splat  200!
 EOF
 
-# Genera frontend/js/backend-config.js con lógica robusta para BACKEND_URL
-cat > frontend/js/backend-config.js << 'EOF'
-(function() {
-    try {
-        var hostname = window.location.hostname;
-        var backendUrl = '';
-        if (hostname === 'localhost' || hostname === '127.0.0.1') {
-            backendUrl = 'http://localhost:8080/api/v1';
-        } else if (hostname.indexOf('qa-ecos') !== -1) {
-            backendUrl = 'https://pizzas-ecos-backend-qa-872448320700.us-central1.run.app/api/v1';
-        } else if (hostname.indexOf('ecos-ventas-pizzas') !== -1) {
-            backendUrl = 'https://pizzas-ecos-backend-prod-872448320700.us-central1.run.app/api/v1';
-        } else {
-            backendUrl = 'https://pizzas-ecos-backend-qa-872448320700.us-central1.run.app/api/v1';
-        }
-        window.BACKEND_URL = backendUrl;
-        console.log('[backend-config.js] BACKEND_URL =', backendUrl);
-    } catch (e) {
-        console.error('[backend-config.js] error:', e);
-    }
-})();
-EOF
-
-echo "Backend configuration injected in backend-config.js"
+echo "Configured Netlify /api/* proxy -> ${TARGET_BACKEND}"

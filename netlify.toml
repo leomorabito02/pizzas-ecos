@@ -1,11 +1,23 @@
-# Configuración de Netlify para Pizzas ECOS
+# Netlify configuration for Pizzas ECOS
 
 [build]
   command = "bash build.sh"
   publish = "frontend"
 
-# Reescribir todas las rutas a index.html (SPA)
+# Reverse proxy to Cloud Run backend (same-origin for HttpOnly SameSite=Lax cookies).
+# Note: build.sh writes frontend/_redirects per environment (QA vs PROD), which takes precedence.
 [[redirects]]
-  from = "/*"
-  to = "/index.html"
+  from = "/api/*"
+  to = "https://pizzas-ecos-backend-prod-872448320700.us-central1.run.app/api/:splat"
   status = 200
+  force = true
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "geolocation=(), microphone=(), camera=()"
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
