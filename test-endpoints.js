@@ -404,12 +404,11 @@ async function main() {
 
   // Pruebas de autenticación
   console.log(`\n${colors.bold}🔐 Autenticación${colors.reset}`);
-  const loginSuccess = await runTest('Login de usuario', testAuthLogin);
-
-  if (loginSuccess) {
-    // Usuario autenticado exitosamente
+  let loginSuccess = false;
+  if (process.env.TEST_ADMIN_USER && process.env.TEST_ADMIN_PASS) {
+    loginSuccess = await runTest('Login de usuario', testAuthLogin);
   } else {
-    console.log(`${colors.yellow}⚠️  Saltando pruebas que requieren autenticación${colors.reset}`);
+    console.log(`${colors.yellow}⚠️  TEST_ADMIN_USER/TEST_ADMIN_PASS no configurados; omitiendo pruebas autenticadas${colors.reset}`);
   }
 
   // Pruebas de datos básicos

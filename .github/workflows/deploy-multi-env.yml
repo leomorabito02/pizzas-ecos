@@ -38,7 +38,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
+          node-version: '22'
           cache: 'npm'
           cache-dependency-path: frontend/package.json
 
@@ -80,7 +80,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v4
         with:
-          go-version: '1.21'
+          go-version: '1.25'
           cache: true
           cache-dependency-path: backend/go.sum
 
@@ -91,7 +91,7 @@ jobs:
       - name: Run tests with coverage
         working-directory: backend
         run: |
-          go test ./validators ./controllers -v -covermode=atomic -coverprofile=coverage.out
+          go test ./... -v -covermode=atomic -coverprofile=coverage.out
           go tool cover -func=coverage.out
 
       - name: Generate coverage report
@@ -223,6 +223,7 @@ jobs:
 
       - name: Deploy Frontend to Netlify (QA)
         run: |
+          BACKEND_ORIGIN="${{ steps.backend-url.outputs.url }}" bash build.sh
           npm install -g netlify-cli
           netlify deploy --site $NETLIFY_SITE_ID_QA --auth $NETLIFY_AUTH_TOKEN --dir=frontend --prod --message "QA deploy from $GITHUB_SHA"
         env:
@@ -241,7 +242,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
+          node-version: '22'
 
       - name: Wait for services to be ready
         run: |
@@ -249,12 +250,14 @@ jobs:
           sleep 30
 
       - name: Run E2E Tests
+        env:
+          BACKEND_URL: ${{ needs.deploy-qa.outputs.backend-url }}
+          TEST_ADMIN_USER: ${{ secrets.TEST_ADMIN_USER }}
+          TEST_ADMIN_PASS: ${{ secrets.TEST_ADMIN_PASS }}
         run: |
-          # Get the backend URL from the deploy-qa job output
-          BACKEND_URL="${{ needs.deploy-qa.outputs.backend-url }}"
           echo "🔗 QA Backend URL: $BACKEND_URL"
           echo "🚀 Running E2E tests..."
-          BACKEND_URL="$BACKEND_URL" node test-endpoints.js
+          node test-endpoints.js
 
       - name: Upload test results
         uses: actions/upload-artifact@v4
@@ -342,6 +345,7 @@ jobs:
 
       - name: Deploy Frontend to Netlify (Production)
         run: |
+          BACKEND_ORIGIN="${{ steps.backend-url.outputs.url }}" bash build.sh
           npm install -g netlify-cli
           netlify deploy --site $NETLIFY_SITE_ID_PROD --auth $NETLIFY_AUTH_TOKEN --dir=frontend --prod --message "🚀 Production deploy from $GITHUB_SHA"
         env:
