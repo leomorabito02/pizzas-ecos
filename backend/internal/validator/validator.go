@@ -162,6 +162,9 @@ func SanitizeAndValidateUpdateSale(req *domain.UpdateSaleRequest) *Result {
 	if !allowedSaleStates[req.Estado] {
 		res.Add("estado", "estado inválido")
 	}
+	if req.VendedorID != nil && *req.VendedorID <= 0 {
+		res.Add("vendedor_id", "ID de vendedor inválido")
+	}
 	if !allowedUpdatePayments[req.PaymentMethod] {
 		res.Add("payment_method", "método de pago inválido")
 	}

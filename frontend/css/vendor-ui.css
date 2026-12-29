@@ -1,0 +1,328 @@
+/* Shared Vendor Session Bar, Onboarding Picker Modal, General Sub-tabs & My Sales UI */
+
+/* ---- Active Vendor Session Bar ---- */
+.vendor-session-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    margin-bottom: 20px;
+    background: var(--md-sys-color-primary-container, #e1f1fb);
+    color: var(--md-sys-color-on-primary-container, #023047);
+    border-radius: 16px;
+    border: 1px solid rgba(8, 76, 117, 0.14);
+}
+
+.vendor-session-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.vendor-session-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.vendor-session-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    opacity: 0.78;
+}
+
+.vendor-session-name {
+    font-size: 16px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.vendor-switch-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: 100px;
+    border: 1px solid var(--md-sys-color-primary, #084c75);
+    background: #ffffff;
+    color: var(--md-sys-color-primary, #084c75);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.vendor-switch-btn:hover {
+    background: var(--md-sys-color-primary, #084c75);
+    color: #ffffff;
+}
+
+/* ---- Onboarding / Switch Vendor Modal ---- */
+.vendor-picker-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9500;
+    background: rgba(15, 23, 42, 0.62);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.vendor-picker-card {
+    background: #ffffff;
+    border-radius: 24px;
+    width: 100%;
+    max-width: 440px;
+    max-height: 85vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.25);
+}
+
+.vendor-picker-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 20px 22px 14px;
+    border-bottom: 1px solid #e6ebf0;
+    background: var(--md-sys-color-primary-container, #e1f1fb);
+    color: var(--md-sys-color-on-primary-container, #023047);
+}
+
+.vendor-picker-title-wrap {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.vendor-picker-header h2 {
+    margin: 0 0 4px 0;
+    font-size: 19px;
+    font-weight: 600;
+}
+
+.vendor-picker-header p {
+    margin: 0;
+    font-size: 13px;
+    opacity: 0.85;
+}
+
+.vendor-picker-close {
+    background: transparent;
+    border: none;
+    font-size: 18px;
+    cursor: pointer;
+    color: inherit;
+    padding: 4px 8px;
+    border-radius: 8px;
+}
+
+.vendor-picker-body {
+    padding: 16px 20px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow: hidden;
+}
+
+.vendor-picker-search {
+    width: 100%;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid #cbd5e1;
+    font-size: 15px;
+    outline: none;
+}
+
+.vendor-picker-search:focus {
+    border-color: var(--md-sys-color-primary, #084c75);
+    box-shadow: 0 0 0 3px rgba(8, 76, 117, 0.14);
+}
+
+.vendor-picker-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+    max-height: 48vh;
+    padding-right: 4px;
+}
+
+.vendor-picker-option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    text-align: left;
+    padding: 13px 16px;
+    border-radius: 14px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #0f172a;
+    font-size: 15px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.vendor-picker-option:hover {
+    background: var(--md-sys-color-primary-container, #e1f1fb);
+    border-color: var(--md-sys-color-primary, #084c75);
+}
+
+.vendor-picker-option.is-current {
+    background: var(--md-sys-color-primary, #084c75);
+    color: #ffffff;
+    border-color: var(--md-sys-color-primary, #084c75);
+}
+
+.vendor-picker-empty {
+    text-align: center;
+    color: #64748b;
+    padding: 20px;
+    font-size: 14px;
+}
+
+/* ---- Sub-tabs bar in Vista General (estadisticas.html) ---- */
+.general-subtabs {
+    display: flex;
+    gap: 8px;
+    background: var(--md-sys-color-surface-variant, #eef2f5);
+    padding: 6px;
+    border-radius: 16px;
+    margin-bottom: 24px;
+}
+
+.general-subtab-btn {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 12px;
+    border: none;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--md-sys-color-on-surface-variant, #475569);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.general-subtab-btn.active {
+    background: #ffffff;
+    color: var(--md-sys-color-primary, #084c75);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+    font-weight: 600;
+}
+
+.view-scope-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    margin-bottom: 18px;
+    border-radius: 12px;
+    background: #f1f5f9;
+    color: #334155;
+    font-size: 13px;
+}
+
+.view-scope-link {
+    color: var(--md-sys-color-primary, #084c75);
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.view-scope-link:hover {
+    text-decoration: underline;
+}
+
+/* ---- My Sales Page Specific Layout ---- */
+.my-sales-section {
+    margin-top: 26px;
+}
+
+.my-sales-section h2 {
+    margin-bottom: 14px;
+    color: #1e293b;
+    font-size: 18px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.debtor-action-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    margin-bottom: 8px;
+}
+
+.debtor-action-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.debtor-action-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.debtor-amount {
+    font-weight: 700;
+    color: #b45309;
+    font-size: 15px;
+}
+
+.vendor-products-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.vendor-product-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: 100px;
+    background: #f1f5f9;
+    color: #0f172a;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.vendor-product-chip strong {
+    color: var(--md-sys-color-primary, #084c75);
+}
+
+@media (max-width: 600px) {
+    .general-subtab-btn {
+        font-size: 12px;
+        padding: 9px 6px;
+    }
+    .general-subtab-btn .material-symbols-outlined {
+        font-size: 17px;
+    }
+}

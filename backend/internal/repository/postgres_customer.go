@@ -76,6 +76,49 @@ func (r *PostgresCustomerRepository) GetByVendor(ctx context.Context) (map[strin
 	return result, nil
 }
 
+func (r *PostgresCustomerRepository) GetByVendorID(ctx context.Context, vendedorID int) ([]domain.Cliente, error) {
+	qCtx, cancel := withQueryTimeout(ctx, r.timeout)
+	defer cancel()
+
+	rows, err := execerFromContext(qCtx, r.db).QueryContext(qCtx, `
+		SELECT DISTINCT c.id, c.nombre, COALESCE(c.telefono, '')
+		FROM ventas vt
+		JOIN clientes c ON vt.cliente_id = c.id
+		WHERE vt.vendedor_id = $1
+		ORDER BY c.nombre
+	`, vendedorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	clientes := []domain.Cliente{}
+	for rows.Next() {
+		var cliente domain.Cliente
+		var encNombre, encTel string
+		if err := rows.Scan(&cliente.ID, &encNombre, &encTel); err != nil {
+			return nil, err
+		}
+		nombre, err := r.crypto.Decrypt(encNombre)
+		if err != nil {
+			return nil, fmt.Errorf("decrypting customer %d: %w", cliente.ID, err)
+		}
+		cliente.Nombre = strings.TrimSpace(nombre)
+		if encTel != "" {
+			if decTel, err := r.crypto.Decrypt(encTel); err == nil {
+				var tel int
+				_, _ = fmt.Sscanf(decTel, "%d", &tel)
+				cliente.Telefono = tel
+			}
+		}
+		clientes = append(clientes, cliente)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return clientes, nil
+}
+
 func (r *PostgresCustomerRepository) GetByName(ctx context.Context, name string) (int, int, bool, error) {
 	qCtx, cancel := withQueryTimeout(ctx, r.timeout)
 	defer cancel()

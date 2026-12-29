@@ -29,6 +29,13 @@ func (s *stubSaleService) GetStatistics(ctx context.Context, limit, offset int) 
 func (s *stubSaleService) GetAllSales(ctx context.Context, limit, offset int, vendedor string) ([]domain.VentaStats, error) {
 	return []domain.VentaStats{}, nil
 }
+func (s *stubSaleService) GetVendorDashboard(ctx context.Context, vendedorID, limit, offset int) (*domain.VendorDashboardResponse, error) {
+	return &domain.VendorDashboardResponse{
+		Vendedor: domain.Vendedor{ID: vendedorID, Nombre: "Juan"},
+		Ventas:   []domain.VentaStats{},
+		Clientes: []domain.Cliente{},
+	}, nil
+}
 
 func TestSaleController_Create_RejectsUnknownFields(t *testing.T) {
 	// Arrange
@@ -63,5 +70,24 @@ func TestSaleController_Create_ValidRequest(t *testing.T) {
 	// Assert
 	if rec.Code != http.StatusCreated {
 		t.Errorf("status = %d, want 201, body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestSaleController_GetByVendor(t *testing.T) {
+	// Arrange
+	ctrl := NewSaleController(&stubSaleService{})
+
+	// Invalid vendor_id -> 400
+	badRec := httptest.NewRecorder()
+	ctrl.GetByVendor(badRec, httptest.NewRequest(http.MethodGet, "/api/v1/ventas/vendedor?vendedor_id=abc", nil))
+	if badRec.Code != http.StatusBadRequest {
+		t.Errorf("invalid vendedor_id status = %d, want 400", badRec.Code)
+	}
+
+	// Valid vendor_id -> 200
+	okRec := httptest.NewRecorder()
+	ctrl.GetByVendor(okRec, httptest.NewRequest(http.MethodGet, "/api/v1/ventas/vendedor?vendedor_id=3&limit=10&page=1", nil))
+	if okRec.Code != http.StatusOK {
+		t.Errorf("valid vendedor_id status = %d, want 200", okRec.Code)
 	}
 }

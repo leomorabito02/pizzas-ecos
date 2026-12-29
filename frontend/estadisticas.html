@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="css/styles.css">
     <link rel="stylesheet" href="css/estadisticas.css">
     <link rel="stylesheet" href="css/skeleton.css">
+    <link rel="stylesheet" href="css/vendor-ui.css">
 </head>
 <body>
     <!-- Loading Overlay -->
@@ -23,13 +24,32 @@
 
     <div class="container">
         <div class="header">
-            <h1>Estadísticas de Ventas</h1>
-            <p class="subtitle">Análisis y resumen de operaciones</p>
+            <h1>Vista General de Ventas</h1>
+            <p class="subtitle">Resumen global del equipo (solo lectura)</p>
             <div class="header-buttons" style="display: none;">
             </div>
         </div>
 
-        <!-- Botones de navegación (removidos, ahora en bottom navbar) -->
+        <div class="view-scope-banner">
+            <span>Vista general del evento. Para editar tus pedidos usá <strong>Mis Ventas</strong>.</span>
+            <a href="mis-ventas.html" class="view-scope-link">Ir a Mis Ventas →</a>
+        </div>
+
+        <!-- Sub-tabs internos de la Vista General -->
+        <div class="general-subtabs" role="tablist">
+            <button type="button" class="general-subtab-btn active" data-subtab="resumen" role="tab">
+                <span class="material-symbols-outlined">trending_up</span>
+                <span>Resumen</span>
+            </button>
+            <button type="button" class="general-subtab-btn" data-subtab="vendedores" role="tab">
+                <span class="material-symbols-outlined">group</span>
+                <span>Vendedores</span>
+            </button>
+            <button type="button" class="general-subtab-btn" data-subtab="ventas" role="tab">
+                <span class="material-symbols-outlined">list_alt</span>
+                <span>Todas las Ventas</span>
+            </button>
+        </div>
 
         <!-- TAB 1: RESUMEN GENERAL -->
         <div id="tab-resumen" class="tab-content active">
@@ -195,7 +215,6 @@
                             <th>Estado</th>
                             <th>Pago</th>
                             <th>Entrega</th>
-                            <th>Acciones</th>
                         </tr>
                     </thead>
                     <tbody id="ventasTableBody">
@@ -207,92 +226,6 @@
                 <button id="btnPrevPage" class="btn-volver" style="padding: 8px 15px;">&laquo; Anterior</button>
                 <span id="currentPageDisplay" style="font-weight: bold; color: #333;">Página 1</span>
                 <button id="btnNextPage" class="btn-volver" style="padding: 8px 15px;">Siguiente &raquo;</button>
-            </div>
-        </div>
-
-        <!-- Modal para editar venta -->
-        <div id="modalEditarVenta" class="modal hidden">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h2 id="modalEditarTitle">Editar Venta</h2>
-                    <button class="btn-close-modal">&times;</button>
-                </div>
-                <div class="modal-body">
-                    <!-- Cliente y Teléfono -->
-                    <div class="form-group">
-                        <label>Cliente:</label>
-                        <div class="cliente-input-container">
-                            <input type="text" id="editarCliente" placeholder="Nombre del cliente" />
-                            <!-- Panel desplegable de clientes del vendedor -->
-                            <div id="clientesDropdownEditar" class="clientes-dropdown hidden">
-                                <div class="clientes-dropdown-header">
-                                    <span class="clientes-dropdown-title">Clientes de este vendedor:</span>
-                                    <button type="button" class="btn-close-dropdown">✕</button>
-                                </div>
-                                <div id="clientesListEditar" class="clientes-list"></div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="form-group">
-                        <label>Teléfono del cliente:</label>
-                        <input type="number" id="editarTelefono" placeholder="Teléfono del cliente" min="0" inputmode="numeric" />
-                    </div>
-                    
-                    <!-- Estado y Pago -->
-                    <div class="form-group">
-                        <label>Estado:</label>
-                        <select id="editarEstado">
-                            <option value="sin_pagar">Sin Pagar</option>
-                            <option value="pagada">Pagada</option>
-                            <option value="entregada">Entregada</option>
-                            <option value="cancelada">Cancelada</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label>Método de Pago:</label>
-                        <select id="editarPago">
-                            <option value="efectivo">Efectivo</option>
-                            <option value="transferencia">Transferencia</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label>Tipo de Entrega:</label>
-                        <select id="editarEntrega">
-                            <option value="envio">Delivery</option>
-                            <option value="retiro">Retiro</option>
-                        </select>
-                    </div>
-
-                    <!-- Productos -->
-                    <div>
-                        <h3 style="color: #333; margin: 0 0 10px 0; font-size: 16px;">Productos</h3>
-                        
-                        <!-- Lista de productos existentes -->
-                        <div id="productosEditables">
-                            <!-- Se llena dinámicamente -->
-                        </div>
-                    </div>
-
-                    <!-- Agregar nuevo producto -->
-                    <div class="agregar-producto-section">
-                        <h4>+ Agregar producto</h4>
-                        <div class="agregar-producto-grid">
-                            <select id="nuevoProductoSelect">
-                                <option value="">Selecciona producto...</option>
-                            </select>
-                            <div class="cantidad-controls-modal">
-                                <button type="button" class="btn-cantidad-menos-modal" id="btnMenosProducto">−</button>
-                                <input type="number" id="nuevoProductoCantidad" min="1" value="1" readonly>
-                                <button type="button" class="btn-cantidad-mas-modal" id="btnMasProducto">+</button>
-                            </div>
-                            <button id="btnAgregarProducto">Agregar</button>
-                        </div>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button class="btn-guardar-cambios">Guardar Cambios</button>
-                    <button class="btn-cancelar-modal">Cancelar</button>
-                </div>
             </div>
         </div>
 
@@ -349,17 +282,13 @@
             <span class="material-symbols-outlined">add_circle</span>
             <span>Nueva Venta</span>
         </a>
-        <a href="estadisticas.html?tab=resumen" class="nav-btn active" data-tab="resumen">
-            <span class="material-symbols-outlined">trending_up</span>
-            <span>Resumen</span>
+        <a href="mis-ventas.html" class="nav-btn">
+            <span class="material-symbols-outlined">person_pin</span>
+            <span>Mis Ventas</span>
         </a>
-        <a href="estadisticas.html?tab=vendedores" class="nav-btn" data-tab="vendedores">
-            <span class="material-symbols-outlined">group</span>
-            <span>Vendedores</span>
-        </a>
-        <a href="estadisticas.html?tab=ventas" class="nav-btn" data-tab="ventas">
-            <span class="material-symbols-outlined">list_alt</span>
-            <span>Todas las Ventas</span>
+        <a href="estadisticas.html" class="nav-btn active">
+            <span class="material-symbols-outlined">bar_chart</span>
+            <span>General</span>
         </a>
         <a href="login.html" class="nav-btn">
             <span class="material-symbols-outlined">admin_panel_settings</span>

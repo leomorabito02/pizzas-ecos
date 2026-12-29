@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Mis Ventas - Pizzas ECOS</title>
+    <link rel="icon" type="image/jpeg" href="images/ecosLogo.jpeg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/estadisticas.css">
+    <link rel="stylesheet" href="css/skeleton.css">
+    <link rel="stylesheet" href="css/vendor-ui.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Mis Ventas</h1>
+            <p class="subtitle">Tu resumen personal y gestión de tus pedidos</p>
+        </div>
+
+        <!-- Barra de vendedor activo (sesión sin contraseña) -->
+        <div id="activeVendorBarMount"></div>
+
+        <!-- Enlace claro hacia la vista general -->
+        <div class="view-scope-banner">
+            <span>Estás viendo <strong>solo tus ventas</strong>.</span>
+            <a href="estadisticas.html" class="view-scope-link">Ver Vista General →</a>
+        </div>
+
+        <!-- Sección 1: Estado de tus ventas -->
+        <section class="my-sales-section">
+            <h2><span class="material-symbols-outlined">analytics</span> Estado de tus Ventas</h2>
+            <div class="stats-grid" id="myCountsGrid">
+                <div class="stat-card highlight">
+                    <div class="stat-label"><span class="material-symbols-outlined">equalizer</span> Total de Ventas</div>
+                    <div class="stat-value" id="myTotalVentas">-</div>
+                </div>
+                <div class="stat-card kpi-card-paid">
+                    <div class="stat-label"><span class="material-symbols-outlined">check_circle</span> Cobradas</div>
+                    <div class="stat-value" id="myVentasCobradas">-</div>
+                </div>
+                <div class="stat-card kpi-card-pending">
+                    <div class="stat-label"><span class="material-symbols-outlined">hourglass_empty</span> Pendientes de Cobro</div>
+                    <div class="stat-value" id="myVentasPendientes">-</div>
+                </div>
+                <div class="stat-card kpi-card-delivered">
+                    <div class="stat-label"><span class="material-symbols-outlined">local_shipping</span> Entregadas</div>
+                    <div class="stat-value" id="myVentasEntregadas">-</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Sección 2: Tu dinero -->
+        <section class="my-sales-section">
+            <h2><span class="material-symbols-outlined">payments</span> Tu Dinero</h2>
+            <div class="stats-grid">
+                <div class="stat-card kpi-card-paid">
+                    <div class="stat-label"><span class="material-symbols-outlined">monetization_on</span> Total Cobrado</div>
+                    <div class="stat-value" id="myMontoCobrado">$0.00</div>
+                    <small id="myCobradoDetalle">Efectivo: $0.00 · Transf.: $0.00</small>
+                </div>
+                <div class="stat-card kpi-card-pending">
+                    <div class="stat-label"><span class="material-symbols-outlined">schedule</span> Pendiente de Cobro</div>
+                    <div class="stat-value" id="myMontoPendiente">$0.00</div>
+                    <small id="myPendienteDetalle">Efectivo: $0.00 · Transf.: $0.00</small>
+                </div>
+                <div class="stat-card highlight">
+                    <div class="stat-label"><span class="material-symbols-outlined">receipt_long</span> Total Vendido</div>
+                    <div class="stat-value" id="myMontoTotal">$0.00</div>
+                    <small id="myEntregasDetalle">Delivery: 0 · Retiro: 0</small>
+                </div>
+            </div>
+        </section>
+
+        <!-- Sección 3: Tus productos vendidos -->
+        <section class="my-sales-section">
+            <h2><span class="material-symbols-outlined">local_pizza</span> Tus Productos Vendidos</h2>
+            <div id="myProductosList" class="vendor-products-chips"></div>
+        </section>
+
+        <!-- Sección 4: Clientes pendientes de pago -->
+        <section class="my-sales-section">
+            <h2><span class="material-symbols-outlined">warning</span> Clientes Pendientes de Cobro</h2>
+            <div id="myDeudoresList"></div>
+        </section>
+
+        <!-- Sección 5: Listado editable de mis ventas -->
+        <section class="my-sales-section">
+            <h2><span class="material-symbols-outlined">edit_note</span> Tus Pedidos (Editables)</h2>
+            <div class="filters-container">
+                <div class="filter-item">
+                    <label for="myFiltroEstado"><span class="material-symbols-outlined">payments</span> Estado:</label>
+                    <select id="myFiltroEstado">
+                        <option value="">Ver todos</option>
+                        <option value="sin_pagar">Sin pagar</option>
+                        <option value="pagada">Pagada</option>
+                        <option value="entregada">Entregada</option>
+                        <option value="cancelada">Cancelada</option>
+                    </select>
+                </div>
+                <div class="filter-item">
+                    <label for="myFiltroEntrega"><span class="material-symbols-outlined">local_shipping</span> Entrega:</label>
+                    <select id="myFiltroEntrega">
+                        <option value="">Ver todos</option>
+                        <option value="delivery">Delivery</option>
+                        <option value="retiro">Retiro</option>
+                    </select>
+                </div>
+                <div class="filter-item">
+                    <label for="myFiltroLimit">Mostrar:</label>
+                    <select id="myFiltroLimit">
+                        <option value="10" selected>10 ventas</option>
+                        <option value="20">20 ventas</option>
+                        <option value="30">30 ventas</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="tabla-container tabla-grande">
+                <table class="tabla-ventas tabla-responsive">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Cliente</th>
+                            <th>Teléfono</th>
+                            <th>Productos</th>
+                            <th>Total $</th>
+                            <th>Estado</th>
+                            <th>Pago</th>
+                            <th>Entrega</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="myVentasTableBody"></tbody>
+                </table>
+            </div>
+
+            <div class="pagination-controls" style="display: flex; justify-content: center; align-items: center; gap: 15px; margin-top: 20px;">
+                <button id="myBtnPrevPage" class="btn-volver" style="padding: 8px 15px;">&laquo; Anterior</button>
+                <span id="myCurrentPageDisplay" style="font-weight: bold; color: #333;">Página 1</span>
+                <button id="myBtnNextPage" class="btn-volver" style="padding: 8px 15px;">Siguiente &raquo;</button>
+            </div>
+        </section>
+
+        <!-- Modal para editar venta del vendedor -->
+        <div id="modalEditarVenta" class="modal hidden">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 id="modalEditarTitle">Editar Venta</h2>
+                    <button type="button" class="btn-close-modal">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label for="editarCliente">Cliente:</label>
+                        <div class="cliente-input-container">
+                            <input type="text" id="editarCliente" placeholder="Nombre del cliente">
+                            <div id="clientesDropdownEditar" class="clientes-dropdown hidden">
+                                <div class="clientes-dropdown-header">
+                                    <span class="clientes-dropdown-title">Tus clientes:</span>
+                                    <button type="button" class="btn-close-dropdown">✕</button>
+                                </div>
+                                <div id="clientesListEditar" class="clientes-list"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="editarTelefono">Teléfono del cliente:</label>
+                        <input type="number" id="editarTelefono" placeholder="Teléfono del cliente" min="0" inputmode="numeric">
+                    </div>
+                    <div class="form-group">
+                        <label for="editarEstado">Estado:</label>
+                        <select id="editarEstado">
+                            <option value="sin_pagar">Sin Pagar</option>
+                            <option value="pagada">Pagada</option>
+                            <option value="entregada">Entregada</option>
+                            <option value="cancelada">Cancelada</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="editarPago">Método de Pago:</label>
+                        <select id="editarPago">
+                            <option value="efectivo">Efectivo</option>
+                            <option value="transferencia">Transferencia</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="editarEntrega">Tipo de Entrega:</label>
+                        <select id="editarEntrega">
+                            <option value="envio">Delivery</option>
+                            <option value="retiro">Retiro</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <h3 style="color: #333; margin: 0 0 10px 0; font-size: 16px;">Productos</h3>
+                        <div id="productosEditables"></div>
+                    </div>
+
+                    <div class="agregar-producto-section">
+                        <h4>+ Agregar producto</h4>
+                        <div class="agregar-producto-grid">
+                            <select id="nuevoProductoSelect">
+                                <option value="">Selecciona producto...</option>
+                            </select>
+                            <div class="cantidad-controls-modal">
+                                <button type="button" class="btn-cantidad-menos-modal" id="btnMenosProducto">−</button>
+                                <input type="number" id="nuevoProductoCantidad" min="1" value="1" readonly>
+                                <button type="button" class="btn-cantidad-mas-modal" id="btnMasProducto">+</button>
+                            </div>
+                            <button type="button" id="btnAgregarProducto">Agregar</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-guardar-cambios">Guardar Cambios</button>
+                    <button type="button" class="btn-cancelar-modal">Cancelar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <footer class="footer-main">
+        <div class="footer-content">
+            <div class="footer-section">
+                <div class="footer-section-title"><span class="material-symbols-outlined">person</span> Usuario</div>
+                <div class="footer-section-item">
+                    <span id="userStatusFooter" class="user-badge">sin registrar</span>
+                </div>
+            </div>
+            <div class="footer-section">
+                <div class="footer-section-title"><span class="material-symbols-outlined">info</span> Acerca de</div>
+                <div class="footer-section-item">Sistema de gestión de ventas de <strong>ECOS de Esperanza</strong></div>
+            </div>
+            <div class="footer-section">
+                <div class="footer-section-title"><span class="material-symbols-outlined">contact_support</span> Contacto</div>
+                <div class="footer-section-item"><a href="https://www.instagram.com/ecos.jovenesfybp/" target="_blank" rel="noopener noreferrer">ECOS</a></div>
+                <div class="footer-section-item"><a href="https://www.instagram.com/leomorabito2002/" target="_blank" rel="noopener noreferrer">Leo Morabito</a></div>
+            </div>
+        </div>
+        <div class="footer-divider"></div>
+        <div class="footer-bottom">
+            <div class="footer-credit">
+                Hecho por <strong>Leo Morabito</strong> |
+                <a href="https://github.com/leomorabito02" target="_blank" rel="noopener noreferrer" style="color: inherit;">GitHub</a>
+            </div>
+        </div>
+    </footer>
+
+    <script type="module" src="js/pages/my-sales-page.js"></script>
+
+    <!-- Bottom Navbar (4 accesos claros) -->
+    <nav class="bottom-navbar">
+        <a href="index.html" class="nav-btn">
+            <span class="material-symbols-outlined">add_circle</span>
+            <span>Nueva Venta</span>
+        </a>
+        <a href="mis-ventas.html" class="nav-btn active">
+            <span class="material-symbols-outlined">person_pin</span>
+            <span>Mis Ventas</span>
+        </a>
+        <a href="estadisticas.html" class="nav-btn">
+            <span class="material-symbols-outlined">bar_chart</span>
+            <span>General</span>
+        </a>
+        <a href="login.html" class="nav-btn">
+            <span class="material-symbols-outlined">admin_panel_settings</span>
+            <span>Admin</span>
+        </a>
+    </nav>
+</body>
+</html>

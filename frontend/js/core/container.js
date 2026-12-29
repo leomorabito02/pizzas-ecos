@@ -2,6 +2,7 @@ import { createConfig } from './config.js';
 import { StorageService } from './storage.js';
 import { HttpClient } from './http-client.js';
 import { AuthService } from './auth-service.js';
+import { VendorSessionService } from './vendor-session.js';
 import { AuthApi, DataApi, SalesApi, ProductsApi, VendorsApi, UsersApi } from '../api/endpoints.js';
 
 /**
@@ -29,12 +30,14 @@ export function createAppContainer(overrides = {}) {
     const usersApi = overrides.usersApi || new UsersApi(http);
 
     const auth = overrides.auth || new AuthService({ authApi, storage, navigate });
+    const vendorSession = overrides.vendorSession || new VendorSessionService({ storage });
 
     return Object.freeze({
         config,
         storage,
         http,
         auth,
+        vendorSession,
         api: Object.freeze({
             auth: authApi,
             data: dataApi,

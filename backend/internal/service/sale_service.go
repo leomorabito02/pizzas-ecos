@@ -96,6 +96,16 @@ func (s *saleService) CreateSale(ctx context.Context, req *domain.CreateSaleRequ
 // UpdateSale updates header, scoped items, recalculated total, and optional customer within one transaction.
 func (s *saleService) UpdateSale(ctx context.Context, ventaID int, req *domain.UpdateSaleRequest) error {
 	return s.txManager.WithTx(ctx, func(txCtx context.Context) error {
+		if req.VendedorID != nil {
+			belongs, err := s.saleRepo.BelongsToVendor(txCtx, ventaID, *req.VendedorID)
+			if err != nil {
+				return err
+			}
+			if !belongs {
+				return domain.ErrForbidden
+			}
+		}
+
 		if err := s.saleRepo.UpdateSaleHeader(txCtx, ventaID, req.Estado, req.PaymentMethod, req.TipoEntrega); err != nil {
 			return err
 		}
@@ -219,4 +229,40 @@ func (s *saleService) GetAllSales(ctx context.Context, limit, offset int, vended
 	}
 
 	return s.saleRepo.GetAllSales(ctx, true, limit, offset, vendedorID)
+}
+
+// GetVendorDashboard returns scoped metrics, paginated sales, and customers for a single vendor.
+func (s *saleService) GetVendorDashboard(ctx context.Context, vendedorID, limit, offset int) (*domain.VendorDashboardResponse, error) {
+	vendedor, err := s.vendorRepo.GetByID(ctx, vendedorID)
+	if err != nil {
+		return nil, err
+	}
+
+	resumen, err := s.saleRepo.GetVendorSummary(ctx, vendedorID)
+	if err != nil {
+		return nil, fmt.Errorf("getting vendor summary: %w", err)
+	}
+
+	ventas, err := s.saleRepo.GetAllSales(ctx, true, limit, offset, vendedorID)
+	if err != nil {
+		return nil, fmt.Errorf("getting vendor sales: %w", err)
+	}
+	if ventas == nil {
+		ventas = []domain.VentaStats{}
+	}
+
+	clientes, err := s.customerRepo.GetByVendorID(ctx, vendedorID)
+	if err != nil {
+		return nil, fmt.Errorf("getting vendor customers: %w", err)
+	}
+	if clientes == nil {
+		clientes = []domain.Cliente{}
+	}
+
+	return &domain.VendorDashboardResponse{
+		Vendedor: *vendedor,
+		Resumen:  *resumen,
+		Ventas:   ventas,
+		Clientes: clientes,
+	}, nil
 }

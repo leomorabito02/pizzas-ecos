@@ -52,6 +52,26 @@ func (r *PostgresVendorRepository) List(ctx context.Context) ([]domain.Vendedor,
 	return vendedores, nil
 }
 
+func (r *PostgresVendorRepository) GetByID(ctx context.Context, id int) (*domain.Vendedor, error) {
+	qCtx, cancel := withQueryTimeout(ctx, r.timeout)
+	defer cancel()
+
+	var v domain.Vendedor
+	var encNombre string
+	err := execerFromContext(qCtx, r.db).QueryRowContext(qCtx, `
+		SELECT id, nombre FROM vendedores WHERE id = $1
+	`, id).Scan(&v.ID, &encNombre)
+	if err != nil {
+		return nil, mapNotFound(err)
+	}
+	dec, err := r.crypto.Decrypt(encNombre)
+	if err != nil {
+		return nil, fmt.Errorf("decrypting vendor %d: %w", v.ID, err)
+	}
+	v.Nombre = dec
+	return &v, nil
+}
+
 func (r *PostgresVendorRepository) GetIDByName(ctx context.Context, name string) (int, error) {
 	qCtx, cancel := withQueryTimeout(ctx, r.timeout)
 	defer cancel()

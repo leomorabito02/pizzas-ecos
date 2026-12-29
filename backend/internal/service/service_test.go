@@ -20,9 +20,11 @@ func (f *fakeTxManager) WithTx(ctx context.Context, fn func(txCtx context.Contex
 }
 
 type mockSaleRepo struct {
-	capturedTotal float64
-	capturedItems []domain.ProductItem
-	insertErr     error
+	capturedTotal  float64
+	capturedItems  []domain.ProductItem
+	insertErr      error
+	belongsResult  bool
+	vendorSummary  *domain.VendorSummary
 }
 
 func (m *mockSaleRepo) InsertSale(ctx context.Context, clienteID *int, vendedorID int, total float64, paymentMethod, estado, tipoEntrega string) (int, error) {
@@ -51,6 +53,9 @@ func (m *mockSaleRepo) UpdateSaleDetail(ctx context.Context, ventaID, detailID, 
 func (m *mockSaleRepo) RecalculateSaleTotal(ctx context.Context, ventaID int) (float64, error) {
 	return 0, nil
 }
+func (m *mockSaleRepo) BelongsToVendor(ctx context.Context, ventaID, vendedorID int) (bool, error) {
+	return m.belongsResult, nil
+}
 func (m *mockSaleRepo) GetAllSales(ctx context.Context, includeCancelled bool, limit, offset, vendedorID int) ([]domain.VentaStats, error) {
 	return nil, nil
 }
@@ -59,6 +64,12 @@ func (m *mockSaleRepo) GetSummary(ctx context.Context) (map[string]interface{}, 
 }
 func (m *mockSaleRepo) GetVendorsWithStats(ctx context.Context) ([]map[string]interface{}, error) {
 	return nil, nil
+}
+func (m *mockSaleRepo) GetVendorSummary(ctx context.Context, vendedorID int) (*domain.VendorSummary, error) {
+	if m.vendorSummary != nil {
+		return m.vendorSummary, nil
+	}
+	return &domain.VendorSummary{}, nil
 }
 
 type mockProductRepo struct {
@@ -87,6 +98,12 @@ type mockVendorRepo struct {
 }
 
 func (m *mockVendorRepo) List(ctx context.Context) ([]domain.Vendedor, error) { return nil, nil }
+func (m *mockVendorRepo) GetByID(ctx context.Context, id int) (*domain.Vendedor, error) {
+	if m.err != nil {
+		return nil, m.err
+	}
+	return &domain.Vendedor{ID: id, Nombre: "Juan Pérez"}, nil
+}
 func (m *mockVendorRepo) GetIDByName(ctx context.Context, name string) (int, error) {
 	return m.id, m.err
 }
@@ -98,6 +115,9 @@ type mockCustomerRepo struct{}
 
 func (m *mockCustomerRepo) GetByVendor(ctx context.Context) (map[string][]domain.Cliente, error) {
 	return nil, nil
+}
+func (m *mockCustomerRepo) GetByVendorID(ctx context.Context, vendedorID int) ([]domain.Cliente, error) {
+	return []domain.Cliente{{ID: 10, Nombre: "Ana"}}, nil
 }
 func (m *mockCustomerRepo) GetByName(ctx context.Context, name string) (int, int, bool, error) {
 	return 10, 0, true, nil
@@ -209,5 +229,45 @@ func TestAuthService_Login(t *testing.T) {
 	// Act: invalid password
 	if _, err := svc.Login(context.Background(), "admin", "wrongpass"); !errors.Is(err, domain.ErrUnauthorized) {
 		t.Errorf("expected ErrUnauthorized for wrong password, got %v", err)
+	}
+}
+
+func TestSaleService_UpdateSale_RejectsForeignVendorSale(t *testing.T) {
+	// Arrange
+	vID := 5
+	saleRepo := &mockSaleRepo{belongsResult: false}
+	svc := NewSaleService(&fakeTxManager{}, saleRepo, &mockProductRepo{}, &mockVendorRepo{}, &mockCustomerRepo{})
+	req := &domain.UpdateSaleRequest{
+		VendedorID:    &vID,
+		Estado:        "pagada",
+		PaymentMethod: "efectivo",
+		TipoEntrega:   "retiro",
+	}
+
+	// Act
+	err := svc.UpdateSale(context.Background(), 42, req)
+
+	// Assert
+	if !errors.Is(err, domain.ErrForbidden) {
+		t.Errorf("expected ErrForbidden when vendor does not own sale, got %v", err)
+	}
+}
+
+func TestSaleService_GetVendorDashboard(t *testing.T) {
+	// Arrange
+	saleRepo := &mockSaleRepo{
+		vendorSummary: &domain.VendorSummary{VentasTotales: 4, VentasPagadas: 3, VentasSinPagar: 1, Pagado: 9000, Deuda: 3000},
+	}
+	svc := NewSaleService(&fakeTxManager{}, saleRepo, &mockProductRepo{}, &mockVendorRepo{id: 2}, &mockCustomerRepo{})
+
+	// Act
+	dash, err := svc.GetVendorDashboard(context.Background(), 2, 10, 0)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("GetVendorDashboard() error = %v", err)
+	}
+	if dash.Vendedor.ID != 2 || dash.Resumen.VentasTotales != 4 || dash.Resumen.VentasSinPagar != 1 {
+		t.Errorf("unexpected dashboard: %+v", dash)
 	}
 }

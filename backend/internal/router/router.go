@@ -60,6 +60,7 @@ func New(deps Dependencies) http.Handler {
 	mux.HandleFunc("PUT /api/v1/ventas/{id}", deps.SaleCtrl.Update)
 	mux.HandleFunc("GET /api/v1/ventas/estadisticas", deps.SaleCtrl.GetStatistics)
 	mux.HandleFunc("GET /api/v1/ventas/todas", deps.SaleCtrl.ListAll)
+	mux.HandleFunc("GET /api/v1/ventas/vendedor", deps.SaleCtrl.GetByVendor)
 
 	// Admin-only Products
 	mux.Handle("POST /api/v1/productos", adminOnly(deps.ProductCtrl.Create))

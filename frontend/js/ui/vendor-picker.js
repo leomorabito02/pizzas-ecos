@@ -1,0 +1,128 @@
+import { clearChildren, debounce, el, icon } from '../core/dom.js';
+
+/**
+ * Renders the active vendor session bar ("Vendedor: <Nombre> · Cambiar") inside a mount container.
+ */
+export function renderActiveVendorBar(mountEl, vendor, onChangeClick) {
+    if (!mountEl) return;
+    clearChildren(mountEl);
+
+    const nameText = vendor?.nombre || 'Sin seleccionar';
+    const bar = el('div', { className: 'vendor-session-bar' }, [
+        el('div', { className: 'vendor-session-info' }, [
+            icon('badge', { fontSize: '20px' }),
+            el('div', { className: 'vendor-session-text' }, [
+                el('span', { className: 'vendor-session-label', text: 'Vendedor activo' }),
+                el('strong', { className: 'vendor-session-name', text: nameText })
+            ])
+        ]),
+        el('button', {
+            type: 'button',
+            className: 'vendor-switch-btn',
+            onClick: onChangeClick
+        }, [
+            icon('swap_horiz', { fontSize: '18px' }),
+            el('span', { text: 'Cambiar' })
+        ])
+    ]);
+
+    mountEl.appendChild(bar);
+}
+
+/**
+ * Opens an accessible Material Design 3 onboarding / switch-vendor modal.
+ * Resolves with the chosen { id, nombre }, or null if dismissed when allowCancel=true.
+ */
+export function openVendorPickerModal({ vendedores = [], currentVendorId = null, allowCancel = false }) {
+    return new Promise((resolve) => {
+        const existing = document.getElementById('vendorPickerOverlay');
+        if (existing) existing.remove();
+
+        const sorted = [...vendedores].sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
+
+        const searchInput = el('input', {
+            type: 'search',
+            className: 'vendor-picker-search',
+            placeholder: 'Buscar tu nombre...',
+            'aria-label': 'Buscar vendedor'
+        });
+
+        const listEl = el('div', { className: 'vendor-picker-list', role: 'listbox' });
+
+        function closeWith(result) {
+            overlay.remove();
+            resolve(result);
+        }
+
+        function renderList(filterTerm = '') {
+            clearChildren(listEl);
+            const q = filterTerm.trim().toLowerCase();
+            const matches = q
+                ? sorted.filter((v) => (v.nombre || '').toLowerCase().includes(q))
+                : sorted;
+
+            if (matches.length === 0) {
+                listEl.appendChild(el('p', { className: 'vendor-picker-empty', text: 'No se encontraron vendedores.' }));
+                return;
+            }
+
+            const frag = document.createDocumentFragment();
+            matches.forEach((v) => {
+                const isCurrent = currentVendorId && v.id === currentVendorId;
+                frag.appendChild(
+                    el('button', {
+                        type: 'button',
+                        className: `vendor-picker-option${isCurrent ? ' is-current' : ''}`,
+                        dataset: { vendorId: v.id },
+                        onClick: () => closeWith({ id: v.id, nombre: v.nombre })
+                    }, [
+                        icon(isCurrent ? 'check_circle' : 'person', { fontSize: '20px' }),
+                        el('span', { text: v.nombre })
+                    ])
+                );
+            });
+            listEl.appendChild(frag);
+        }
+
+        searchInput.addEventListener('input', debounce((e) => renderList(e.target.value), 120));
+
+        const headerChildren = [
+            el('div', { className: 'vendor-picker-title-wrap' }, [
+                icon('waving_hand', { fontSize: '24px' }),
+                el('div', {}, [
+                    el('h2', { text: allowCancel ? 'Cambiar vendedor' : '¡Bienvenido a Pizzas ECOS!' }),
+                    el('p', { text: allowCancel ? 'Seleccioná el vendedor activo' : 'Elegí tu nombre para empezar a registrar y ver tus ventas' })
+                ])
+            ])
+        ];
+
+        if (allowCancel) {
+            headerChildren.push(
+                el('button', {
+                    type: 'button',
+                    className: 'vendor-picker-close',
+                    'aria-label': 'Cerrar',
+                    text: '✕',
+                    onClick: () => closeWith(null)
+                })
+            );
+        }
+
+        const dialog = el('div', { className: 'vendor-picker-card', role: 'dialog', 'aria-modal': 'true' }, [
+            el('div', { className: 'vendor-picker-header' }, headerChildren),
+            el('div', { className: 'vendor-picker-body' }, [searchInput, listEl])
+        ]);
+
+        const overlay = el('div', {
+            id: 'vendorPickerOverlay',
+            className: 'vendor-picker-overlay',
+            onClick: (e) => {
+                if (allowCancel && e.target === overlay) closeWith(null);
+            }
+        }, [dialog]);
+
+        renderList('');
+        document.body.appendChild(overlay);
+        searchInput.focus();
+    });
+}

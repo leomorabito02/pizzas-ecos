@@ -7,7 +7,7 @@ import {
     parseArgentinoFloat,
     preventActiveNavReload
 } from '../core/dom.js';
-import { setButtonLoading, showToast } from '../ui/feedback.js';
+import { showToast } from '../ui/feedback.js';
 import {
     renderStatCardsSkeletons,
     renderTableRowsSkeletons,
@@ -16,18 +16,20 @@ import {
 
 const PREF_PAGE_LIMIT = 'statsPageLimit';
 
+/**
+ * General Statistics Page (Read-Only overview of all vendors & sales).
+ * Editing is scoped exclusively to mis-ventas.html per vendor.
+ */
 export function initStatsPage(container = createAppContainer()) {
     const { api, storage, auth } = container;
 
     const state = {
-        datosVentas: { resumen: null, vendedores: [], ventas: [], clientesPorVendedor: {} },
+        datosVentas: { resumen: null, vendedores: [], ventas: [] },
         productosCache: [],
-        ventaEnEdicion: null,
         currentPage: 1,
         currentLimit: storage.getPreference(PREF_PAGE_LIMIT, 10) || 10,
         filtersInitialized: false,
-        salesAbortController: null,
-        isSavingEdit: false
+        salesAbortController: null
     };
 
     const productosCounters = document.getElementById('productosCounters');
@@ -41,8 +43,6 @@ export function initStatsPage(container = createAppContainer()) {
     const filtroEstadoVend = document.getElementById('filtroEstadoVendedores');
     const filtroVendEsp = document.getElementById('filtroVendedorEspecifico');
     const optgroupVendedores = document.getElementById('optgroupVendedores');
-    const modalEditar = document.getElementById('modalEditarVenta');
-    const saveEditBtn = document.querySelector('.btn-guardar-cambios');
     const footerUserBadge = document.getElementById('userStatusFooter');
 
     if (filtroLimit) {
@@ -110,6 +110,28 @@ export function initStatsPage(container = createAppContainer()) {
         setText('ventasPagadas', Math.round(r.ventas_pagadas || 0));
         setText('ventasEntregadas', Math.round(r.ventas_entregadas || 0));
         setText('totalVentas', Math.round(r.ventas_totales || 0));
+    }
+
+    function buildDesgloseBlock(extraClass, titleIcon, title, total, efectivo, transferencia) {
+        return el('div', { className: `vendedor-desglose ${extraClass}` }, [
+            el('div', { className: 'desglose-header' }, [
+                el('span', { className: 'desglose-title' }, [
+                    icon(titleIcon, { fontSize: '16px', verticalAlign: 'middle', marginRight: '4px' }),
+                    ` ${title}`
+                ]),
+                el('span', { className: 'desglose-total', text: `$${total.toFixed(2)}` })
+            ]),
+            el('div', { className: 'desglose-items' }, [
+                el('div', { className: 'desglose-item' }, [
+                    el('span', {}, [icon('payments', { fontSize: '16px', verticalAlign: 'middle', marginRight: '4px' }), ' Efectivo:']),
+                    el('strong', { text: `$${efectivo.toFixed(2)}` })
+                ]),
+                el('div', { className: 'desglose-item' }, [
+                    el('span', {}, [icon('account_balance', { fontSize: '16px', verticalAlign: 'middle', marginRight: '4px' }), ' Transferencia:']),
+                    el('strong', { text: `$${transferencia.toFixed(2)}` })
+                ])
+            ])
+        ]);
     }
 
     function renderVendedores() {
@@ -189,75 +211,54 @@ export function initStatsPage(container = createAppContainer()) {
                     ' Todos los clientes pagaron'
                 ]);
 
-            const card = el('div', { className: 'vendedor-card' }, [
-                el('div', {
-                    style: {
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        marginBottom: '16px',
-                        borderBottom: '1px solid var(--md-sys-color-outline-variant)',
-                        paddingBottom: '12px'
-                    }
-                }, [
-                    el('h3', { style: { margin: '0', fontSize: '18px', display: 'flex', alignItems: 'center', gap: '8px' } }, [
-                        icon('person'),
-                        ` ${v.nombre}`
-                    ]),
+            frag.appendChild(
+                el('div', { className: 'vendedor-card' }, [
                     el('div', {
                         style: {
-                            background: 'var(--md-sys-color-primary-container)',
-                            color: 'var(--md-sys-color-on-primary-container)',
-                            padding: '4px 12px',
-                            borderRadius: '16px',
-                            fontWeight: '600',
-                            fontSize: '14px',
                             display: 'flex',
+                            justifyContent: 'space-between',
                             alignItems: 'center',
-                            gap: '6px'
+                            marginBottom: '16px',
+                            borderBottom: '1px solid var(--md-sys-color-outline-variant)',
+                            paddingBottom: '12px'
                         }
                     }, [
-                        icon('receipt_long', { fontSize: '18px' }),
-                        `${cantidad} ${cantidad === 1 ? 'Venta' : 'Ventas'}`
-                    ])
-                ]),
-                el('div', { className: 'vendedor-stats-grid', style: { gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))' } }, prodNodes),
-                buildDesgloseBlock('vendedor-desglose-deuda', 'schedule', 'Monto sin pagar', v.deuda || 0, v.deuda_efectivo || 0, v.deuda_transferencia || 0),
-                buildDesgloseBlock('vendedor-desglose-pago', 'check_circle', 'Monto pagado', v.pagado || 0, v.pagado_efectivo || 0, v.pagado_transferencia || 0),
-                el('div', { className: 'vendedor-total' }, [
-                    el('span', { className: 'vendedor-stat-label' }, [
-                        icon('monetization_on', { fontSize: '16px', verticalAlign: 'middle', marginRight: '4px' }),
-                        ' Total vendedor:'
+                        el('h3', { style: { margin: '0', fontSize: '18px', display: 'flex', alignItems: 'center', gap: '8px' } }, [
+                            icon('person'),
+                            ` ${v.nombre}`
+                        ]),
+                        el('div', {
+                            style: {
+                                background: 'var(--md-sys-color-primary-container)',
+                                color: 'var(--md-sys-color-on-primary-container)',
+                                padding: '4px 12px',
+                                borderRadius: '16px',
+                                fontWeight: '600',
+                                fontSize: '14px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '6px'
+                            }
+                        }, [
+                            icon('receipt_long', { fontSize: '18px' }),
+                            `${cantidad} ${cantidad === 1 ? 'Venta' : 'Ventas'}`
+                        ])
                     ]),
-                    el('span', { className: 'vendedor-stat-value', text: `$${(v.total || 0).toFixed(2)}` })
-                ]),
-                deudoresSection
-            ]);
-            frag.appendChild(card);
+                    el('div', { className: 'vendedor-stats-grid', style: { gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))' } }, prodNodes),
+                    buildDesgloseBlock('vendedor-desglose-deuda', 'schedule', 'Monto sin pagar', v.deuda || 0, v.deuda_efectivo || 0, v.deuda_transferencia || 0),
+                    buildDesgloseBlock('vendedor-desglose-pago', 'check_circle', 'Monto pagado', v.pagado || 0, v.pagado_efectivo || 0, v.pagado_transferencia || 0),
+                    el('div', { className: 'vendedor-total' }, [
+                        el('span', { className: 'vendedor-stat-label' }, [
+                            icon('monetization_on', { fontSize: '16px', verticalAlign: 'middle', marginRight: '4px' }),
+                            ' Total vendedor:'
+                        ]),
+                        el('span', { className: 'vendedor-stat-value', text: `$${(v.total || 0).toFixed(2)}` })
+                    ]),
+                    deudoresSection
+                ])
+            );
         });
         vendedoresDetail.appendChild(frag);
-    }
-
-    function buildDesgloseBlock(extraClass, titleIcon, title, total, efectivo, transferencia) {
-        return el('div', { className: `vendedor-desglose ${extraClass}` }, [
-            el('div', { className: 'desglose-header' }, [
-                el('span', { className: 'desglose-title' }, [
-                    icon(titleIcon, { fontSize: '16px', verticalAlign: 'middle', marginRight: '4px' }),
-                    ` ${title}`
-                ]),
-                el('span', { className: 'desglose-total', text: `$${total.toFixed(2)}` })
-            ]),
-            el('div', { className: 'desglose-items' }, [
-                el('div', { className: 'desglose-item' }, [
-                    el('span', {}, [icon('payments', { fontSize: '16px', verticalAlign: 'middle', marginRight: '4px' }), ' Efectivo:']),
-                    el('strong', { text: `$${efectivo.toFixed(2)}` })
-                ]),
-                el('div', { className: 'desglose-item' }, [
-                    el('span', {}, [icon('account_balance', { fontSize: '16px', verticalAlign: 'middle', marginRight: '4px' }), ' Transferencia:']),
-                    el('strong', { text: `$${transferencia.toFixed(2)}` })
-                ])
-            ])
-        ]);
     }
 
     function renderVentas() {
@@ -281,7 +282,7 @@ export function initStatsPage(container = createAppContainer()) {
         if (filtradas.length === 0) {
             ventasTbody.appendChild(
                 el('tr', {}, [
-                    el('td', { colspan: 10, style: { textAlign: 'center', padding: '20px', color: '#999' }, text: 'No se encontraron ventas' })
+                    el('td', { colspan: 9, style: { textAlign: 'center', padding: '20px', color: '#999' }, text: 'No se encontraron ventas' })
                 ])
             );
             return;
@@ -319,8 +320,7 @@ export function initStatsPage(container = createAppContainer()) {
                     el('td', {}, [el('strong', { text: `$${parseArgentinoFloat(v.total).toFixed(2)}` })]),
                     el('td', {}, [el('span', { className: `estado-badge ${estadoClass}`, text: formatEstado(v.estado) })]),
                     el('td', {}, [pagoIcon]),
-                    el('td', {}, [entregaIcon]),
-                    el('td', {}, [el('button', { type: 'button', className: 'btn-editar', dataset: { id: v.id }, text: 'Editar' })])
+                    el('td', {}, [entregaIcon])
                 ])
             );
         });
@@ -431,11 +431,10 @@ export function initStatsPage(container = createAppContainer()) {
             renderStatCardsSkeletons(desgloseCounters, 4);
             renderVendorCardsSkeletons(vendedoresDetail, 3);
         }
-        renderTableRowsSkeletons(ventasTbody, Math.min(state.currentLimit, 8), 10);
+        renderTableRowsSkeletons(ventasTbody, Math.min(state.currentLimit, 8), 9);
 
         try {
             if (reloadGeneralStats) {
-                // Parallel fetch: /data already includes productos (eliminates redundant /productos request)
                 const [dataResp, statsResp] = await Promise.all([
                     api.data.getInitialData({ bypassCache, signal }),
                     api.sales.getStatistics({ limit: state.currentLimit, page: state.currentPage, bypassCache, signal })
@@ -446,7 +445,6 @@ export function initStatsPage(container = createAppContainer()) {
 
                 state.productosCache = initialData.productos || [];
                 state.datosVentas = {
-                    clientesPorVendedor: initialData.clientesPorVendedor || {},
                     resumen: statsData.resumen || null,
                     vendedores: statsData.vendedores || [],
                     ventas: statsData.ventas || []
@@ -477,255 +475,28 @@ export function initStatsPage(container = createAppContainer()) {
         }
     }
 
-    // ---- Modal Editing (safe DOM, canonical PUT /api/v1/ventas/{id}) ----
-
-    function renderEditProducts() {
-        const containerEl = document.getElementById('productosEditables');
-        if (!containerEl) return;
-        clearChildren(containerEl);
-
-        const items = (state.ventaEnEdicion?.items || []);
-        const visible = items.map((item, idx) => ({ item, idx })).filter(({ item }) => !item._eliminar);
-        if (visible.length === 0) {
-            containerEl.appendChild(el('p', { style: { color: '#999', textAlign: 'center', padding: '20px' }, text: 'Sin productos' }));
-            return;
-        }
-
-        const frag = document.createDocumentFragment();
-        visible.forEach(({ item, idx }) => {
-            frag.appendChild(
-                el('div', { className: 'producto-editable-row' }, [
-                    el('div', { className: 'nombre', text: item.tipo || item.tipo_pizza || 'Producto' }),
-                    el('div', { className: 'cantidad' }, [
-                        el('input', { type: 'number', id: `cant-${idx}`, min: 1, value: item.cantidad })
-                    ]),
-                    el('button', {
-                        type: 'button',
-                        className: 'btn-eliminar-item-modal',
-                        dataset: { removeEditIndex: idx },
-                        text: '✕ Quitar'
-                    })
-                ])
-            );
-        });
-        containerEl.appendChild(frag);
-    }
-
-    function openEditModal(ventaId) {
-        const venta = (state.datosVentas.ventas || []).find((v) => v.id === ventaId);
-        if (!venta) return;
-
-        state.ventaEnEdicion = JSON.parse(JSON.stringify(venta));
-        setText('modalEditarTitle', `Editar venta de ${venta.vendedor || 'Vendedor'}`);
-
-        const clienteEl = document.getElementById('editarCliente');
-        const telEl = document.getElementById('editarTelefono');
-        if (clienteEl) clienteEl.value = venta.cliente || '';
-        if (telEl) telEl.value = venta.telefono_cliente || '';
-
-        const estadoEl = document.getElementById('editarEstado');
-        const pagoEl = document.getElementById('editarPago');
-        const entregaEl = document.getElementById('editarEntrega');
-        if (estadoEl) estadoEl.value = venta.estado || 'sin_pagar';
-        if (pagoEl) pagoEl.value = venta.payment_method || 'efectivo';
-        if (entregaEl) entregaEl.value = venta.tipo_entrega === 'delivery' ? 'envio' : (venta.tipo_entrega || 'envio');
-
-        // Populate vendor customers dropdown
-        const drop = document.getElementById('clientesDropdownEditar');
-        const list = document.getElementById('clientesListEditar');
-        if (drop && list) {
-            clearChildren(list);
-            const clientes = state.datosVentas.clientesPorVendedor?.[venta.vendedor] || [];
-            if (clientes.length > 0) {
-                const frag = document.createDocumentFragment();
-                clientes.forEach((c) => {
-                    const nombre = typeof c === 'string' ? c : c.nombre;
-                    const telefono = typeof c === 'string' ? '' : (c.telefono || '');
-                    frag.appendChild(el('div', { className: 'cliente-item', dataset: { nombre, telefono }, text: nombre }));
-                });
-                list.appendChild(frag);
-                drop.classList.remove('hidden');
-            } else {
-                drop.classList.add('hidden');
-            }
-        }
-
-        // Populate add-product selector
-        const selectNuevo = document.getElementById('nuevoProductoSelect');
-        if (selectNuevo) {
-            clearChildren(selectNuevo);
-            selectNuevo.appendChild(el('option', { value: '', text: 'Selecciona producto para agregar...' }));
-            const frag = document.createDocumentFragment();
-            state.productosCache.forEach((p) => {
-                frag.appendChild(el('option', { value: p.id, text: `${p.tipo_pizza} - $${p.precio}` }));
-            });
-            selectNuevo.appendChild(frag);
-        }
-
-        renderEditProducts();
-        modalEditar?.classList.remove('hidden');
-    }
-
-    function closeEditModal() {
-        modalEditar?.classList.add('hidden');
-        state.ventaEnEdicion = null;
-    }
-
-    async function saveEditChanges() {
-        if (!state.ventaEnEdicion || state.isSavingEdit) return;
-
-        const estado = document.getElementById('editarEstado')?.value || '';
-        const pago = document.getElementById('editarPago')?.value || '';
-        const entrega = document.getElementById('editarEntrega')?.value || '';
-        const cliente = (document.getElementById('editarCliente')?.value || '').trim();
-        const rawPhone = (document.getElementById('editarTelefono')?.value || '').replace(/\D/g, '');
-        const telefono = rawPhone ? parseInt(rawPhone, 10) || 0 : 0;
-
-        if (!cliente) {
-            showToast('El cliente no puede estar vacío', 'error');
-            return;
-        }
-
-        const productosActualizados = [];
-        const productosAEliminar = [];
-
-        (state.ventaEnEdicion.items || []).forEach((item, index) => {
-            if (item._eliminar) {
-                if (item.detalle_id) productosAEliminar.push(item.detalle_id);
-                return;
-            }
-            const cantInput = document.getElementById(`cant-${index}`);
-            const nuevaCantidad = parseInt(cantInput?.value || item.cantidad, 10) || 0;
-            if (nuevaCantidad > 0) {
-                productosActualizados.push({
-                    detalle_id: item.detalle_id || null,
-                    producto_id: item.product_id || item.id,
-                    cantidad: nuevaCantidad
-                });
-            }
-        });
-
-        const payload = {
-            estado,
-            payment_method: pago,
-            tipo_entrega: entrega,
-            cliente,
-            telefono_cliente: telefono,
-            productos: productosActualizados,
-            ...(productosAEliminar.length > 0 ? { productos_eliminar: productosAEliminar } : {})
-        };
-
-        state.isSavingEdit = true;
-        setButtonLoading(saveEditBtn, true, 'Guardando...');
-        try {
-            await api.sales.update(state.ventaEnEdicion.id, payload);
-            showToast('Venta actualizada correctamente', 'success');
-            closeEditModal();
-            await loadData({ reloadGeneralStats: true, bypassCache: true });
-        } catch (err) {
-            showToast(`Error al actualizar: ${err.message}`, 'error');
-        } finally {
-            state.isSavingEdit = false;
-            setButtonLoading(saveEditBtn, false);
-        }
-    }
-
-    // Event delegation
-    ventasTbody?.addEventListener('click', (e) => {
-        const btn = e.target.closest('.btn-editar');
-        if (!btn) return;
-        openEditModal(parseInt(btn.dataset.id, 10));
-    });
-
-    document.getElementById('productosEditables')?.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-remove-edit-index]');
-        if (!btn || !state.ventaEnEdicion?.items) return;
-        const idx = parseInt(btn.dataset.removeEditIndex, 10);
-        if (state.ventaEnEdicion.items[idx]) {
-            state.ventaEnEdicion.items[idx]._eliminar = true;
-            renderEditProducts();
-        }
-    });
-
-    document.getElementById('clientesListEditar')?.addEventListener('click', (e) => {
-        const item = e.target.closest('.cliente-item');
-        if (!item) return;
-        const clienteEl = document.getElementById('editarCliente');
-        const telEl = document.getElementById('editarTelefono');
-        if (clienteEl) clienteEl.value = item.dataset.nombre || '';
-        if (telEl) telEl.value = item.dataset.telefono || '';
-        document.getElementById('clientesDropdownEditar')?.classList.add('hidden');
-    });
-
-    document.querySelector('#clientesDropdownEditar .btn-close-dropdown')?.addEventListener('click', (e) => {
-        e.preventDefault();
-        document.getElementById('clientesDropdownEditar')?.classList.add('hidden');
-    });
-
-    document.getElementById('btnAgregarProducto')?.addEventListener('click', () => {
-        if (!state.ventaEnEdicion) return;
-        const selectEl = document.getElementById('nuevoProductoSelect');
-        const qtyEl = document.getElementById('nuevoProductoCantidad');
-        const prodId = parseInt(selectEl?.value, 10);
-        const qty = parseInt(qtyEl?.value, 10) || 1;
-        if (!prodId || qty <= 0) {
-            showToast('Selecciona un producto y cantidad válida', 'error');
-            return;
-        }
-        const prod = state.productosCache.find((p) => p.id === prodId);
-        if (!prod) return;
-        if (!state.ventaEnEdicion.items) state.ventaEnEdicion.items = [];
-        state.ventaEnEdicion.items.push({
-            product_id: prod.id,
-            tipo_pizza: prod.tipo_pizza,
-            cantidad: qty,
-            detalle_id: null
-        });
-        if (selectEl) selectEl.value = '';
-        if (qtyEl) qtyEl.value = '1';
-        renderEditProducts();
-    });
-
-    document.getElementById('btnMasProducto')?.addEventListener('click', (e) => {
-        e.preventDefault();
-        const input = document.getElementById('nuevoProductoCantidad');
-        if (input) input.value = String((parseInt(input.value, 10) || 1) + 1);
-    });
-    document.getElementById('btnMenosProducto')?.addEventListener('click', (e) => {
-        e.preventDefault();
-        const input = document.getElementById('nuevoProductoCantidad');
-        if (input && parseInt(input.value, 10) > 1) input.value = String(parseInt(input.value, 10) - 1);
-    });
-
-    document.querySelector('.btn-close-modal')?.addEventListener('click', closeEditModal);
-    document.querySelector('.btn-cancelar-modal')?.addEventListener('click', closeEditModal);
-    saveEditBtn?.addEventListener('click', saveEditChanges);
-    modalEditar?.addEventListener('click', (e) => {
-        if (e.target === modalEditar) closeEditModal();
-    });
-
-    // Tab navigation
-    function activateTab(tab) {
+    // Internal sub-tab switching (Resumen | Vendedores | Todas las Ventas)
+    function activateSubtab(tab) {
         if (!tab) return;
         const tabEl = document.getElementById(`tab-${tab}`);
         if (!tabEl) return;
         document.querySelectorAll('.tab-content').forEach((c) => c.classList.remove('active'));
         tabEl.classList.add('active');
-        document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
-        document.querySelector(`.nav-btn[data-tab="${tab}"]`)?.classList.add('active');
+        document.querySelectorAll('.general-subtab-btn').forEach((b) => {
+            b.classList.toggle('active', b.dataset.subtab === tab);
+        });
     }
 
-    const initialTab = new URLSearchParams(window.location.search).get('tab');
-    if (initialTab) activateTab(initialTab);
+    const initialTab = new URLSearchParams(window.location.search).get('tab') || 'resumen';
+    activateSubtab(initialTab);
 
-    document.querySelectorAll('.nav-btn[data-tab]').forEach((btn) => {
-        btn.addEventListener('click', (e) => {
-            e.preventDefault();
-            const tab = btn.dataset.tab;
+    document.querySelectorAll('.general-subtab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const tab = btn.dataset.subtab;
             const newUrl = new URL(window.location.href);
             newUrl.searchParams.set('tab', tab);
             window.history.pushState({}, '', newUrl);
-            activateTab(tab);
+            activateSubtab(tab);
         });
     });
 

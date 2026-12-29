@@ -12,6 +12,7 @@ type SaleService interface {
 	UpdateSale(ctx context.Context, ventaID int, req *domain.UpdateSaleRequest) error
 	GetStatistics(ctx context.Context, limit, offset int) (map[string]interface{}, error)
 	GetAllSales(ctx context.Context, limit, offset int, vendedor string) ([]domain.VentaStats, error)
+	GetVendorDashboard(ctx context.Context, vendedorID, limit, offset int) (*domain.VendorDashboardResponse, error)
 }
 
 // ProductService defines business operations for products and combos.

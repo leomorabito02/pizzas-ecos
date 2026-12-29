@@ -3,22 +3,23 @@ import { clearChildren, debounce, el, formatCurrency, preventActiveNavReload } f
 import { validateSaleInput } from '../core/validators.js';
 import { setButtonLoading, showToast } from '../ui/feedback.js';
 import { renderPosSkeletons } from '../ui/skeletons.js';
+import { openVendorPickerModal, renderActiveVendorBar } from '../ui/vendor-picker.js';
 
 const DRAFT_KEY = 'sale_cart';
-const PREF_LAST_VENDOR = 'lastVendor';
 
 export function initFormPage(container = createAppContainer()) {
-    const { api, storage, auth } = container;
+    const { api, storage, auth, vendorSession } = container;
 
     const state = {
         datosNegocio: { vendedores: [], productos: [], clientesPorVendedor: {} },
+        activeVendor: null,
         productosEnVenta: [],
         isSubmitting: false
     };
 
     const form = document.getElementById('ventaForm');
-    const vendedorSelect = document.getElementById('vendedor');
-    const vendedorLoader = document.getElementById('vendedor-loader');
+    const vendedorInput = document.getElementById('vendedor');
+    const vendorBarMount = document.getElementById('activeVendorBarMount');
     const clienteInput = document.getElementById('cliente');
     const telefonoInput = document.getElementById('telefono_cliente');
     const clientesDropdown = document.getElementById('clientes-dropdown');
@@ -178,33 +179,7 @@ export function initFormPage(container = createAppContainer()) {
         renderPedido();
     }
 
-    function renderVendedoresSelect() {
-        if (!vendedorSelect) return;
-        clearChildren(vendedorSelect);
-        vendedorSelect.appendChild(el('option', { value: '', text: 'Selecciona un vendedor' }));
-
-        const vends = state.datosNegocio.vendedores || Object.keys(state.datosNegocio.clientesPorVendedor || {});
-        const frag = document.createDocumentFragment();
-        vends.forEach((v) => {
-            const nombre = typeof v === 'string' ? v : (v.nombre || '');
-            if (nombre) {
-                frag.appendChild(el('option', { value: nombre, text: nombre }));
-            }
-        });
-        vendedorSelect.appendChild(frag);
-
-        const lastVendor = storage.getPreference(PREF_LAST_VENDOR, '');
-        if (lastVendor) {
-            vendedorSelect.value = lastVendor;
-            if (vendedorSelect.value === lastVendor) {
-                renderClientesDropdown(lastVendor, false);
-            }
-        }
-
-        if (vendedorLoader) vendedorLoader.classList.add('hidden');
-    }
-
-    function renderClientesDropdown(vendedorNombre, show = true) {
+    function renderClientesDropdown(vendedorNombre, show = false) {
         if (!clientesDropdown || !clientesList) return;
         clearChildren(clientesList);
 
@@ -230,6 +205,30 @@ export function initFormPage(container = createAppContainer()) {
         if (show) {
             clientesDropdown.classList.remove('hidden');
         }
+    }
+
+    function applyActiveVendor(vendor) {
+        state.activeVendor = vendor;
+        if (vendedorInput) {
+            vendedorInput.value = vendor?.nombre || '';
+        }
+        renderActiveVendorBar(vendorBarMount, vendor, () => handleSwitchVendor(true));
+        renderClientesDropdown(vendor?.nombre || '', false);
+    }
+
+    async function handleSwitchVendor(allowCancel = true) {
+        const vendedores = state.datosNegocio.vendedores || [];
+        if (vendedores.length === 0) return;
+
+        const chosen = await openVendorPickerModal({
+            vendedores,
+            currentVendorId: state.activeVendor?.id || null,
+            allowCancel
+        });
+        if (!chosen) return;
+
+        const saved = vendorSession.setSelectedVendor(chosen);
+        applyActiveVendor(saved);
     }
 
     function setupChips(containerId, inputId) {
@@ -271,12 +270,6 @@ export function initFormPage(container = createAppContainer()) {
         clientesDropdown?.classList.add('hidden');
     });
 
-    vendedorSelect?.addEventListener('change', (e) => {
-        const val = e.target.value;
-        if (val) storage.setPreference(PREF_LAST_VENDOR, val);
-        renderClientesDropdown(val, true);
-    });
-
     document.querySelector('.btn-close-dropdown')?.addEventListener('click', (e) => {
         e.preventDefault();
         clientesDropdown?.classList.add('hidden');
@@ -291,7 +284,7 @@ export function initFormPage(container = createAppContainer()) {
             item.style.display = match ? 'block' : 'none';
             if (match) hasVisible = true;
         });
-        if (vendedorSelect?.value && hasVisible) {
+        if (vendedorInput?.value && hasVisible) {
             clientesDropdown?.classList.remove('hidden');
         } else {
             clientesDropdown?.classList.add('hidden');
@@ -299,7 +292,7 @@ export function initFormPage(container = createAppContainer()) {
     }, 180);
 
     clienteInput?.addEventListener('focus', () => {
-        if (vendedorSelect?.value && clientesList?.children.length > 0) {
+        if (vendedorInput?.value && clientesList?.children.length > 0) {
             clientesDropdown?.classList.remove('hidden');
         }
     });
@@ -315,7 +308,12 @@ export function initFormPage(container = createAppContainer()) {
         e.preventDefault();
         if (state.isSubmitting) return;
 
-        const vendedor = (vendedorSelect?.value || '').trim();
+        if (!state.activeVendor) {
+            await handleSwitchVendor(false);
+            if (!state.activeVendor) return;
+        }
+
+        const vendedor = state.activeVendor.nombre;
         const cliente = (clienteInput?.value || '').trim();
         const paymentMethod = document.getElementById('payment_method')?.value || '';
         const estado = document.getElementById('estado')?.value || '';
@@ -364,19 +362,16 @@ export function initFormPage(container = createAppContainer()) {
             state.productosEnVenta = [];
             form.reset();
 
-            const lastVendor = storage.getPreference(PREF_LAST_VENDOR, '');
-            if (lastVendor && vendedorSelect) {
-                vendedorSelect.value = lastVendor;
-                renderClientesDropdown(lastVendor, false);
-            }
+            // Keep active vendor pinned after form.reset()
+            applyActiveVendor(state.activeVendor);
 
             document.querySelectorAll('.pos-product-qty').forEach((node) => { node.textContent = '0'; });
             document.querySelectorAll('.chip-btn').forEach((btn) => btn.classList.remove('selected'));
             updateTotal();
             renderPedido();
 
-            // Warm statistics cache in background
-            api.sales.getStatistics({ limit: 10, page: 1, bypassCache: true }).catch(() => {});
+            // Warm vendor dashboard in background
+            api.sales.getByVendor({ vendedorId: state.activeVendor.id, limit: 10, page: 1, bypassCache: true }).catch(() => {});
         } catch (err) {
             showToast(err.message || 'Error al guardar la venta', 'error');
         } finally {
@@ -390,14 +385,19 @@ export function initFormPage(container = createAppContainer()) {
         try {
             const resp = await api.data.getInitialData();
             state.datosNegocio = resp?.data || resp || { vendedores: [], productos: [], clientesPorVendedor: {} };
+
+            const vendedores = state.datosNegocio.vendedores || [];
+            let active = vendorSession.resolveAgainstCatalog(vendedores);
+            if (!active && vendedores.length > 0) {
+                const chosen = await openVendorPickerModal({ vendedores, allowCancel: false });
+                active = vendorSession.setSelectedVendor(chosen);
+            }
+            applyActiveVendor(active);
+
             restoreDraft(state.datosNegocio.productos || []);
-            renderVendedoresSelect();
             renderProductosGrid();
             updateTotal();
             renderPedido();
-
-            // Background prefetch of statistics
-            api.sales.getStatistics({ limit: 10, page: 1 }).catch(() => {});
         } catch (err) {
             showToast(`Error cargando datos iniciales: ${err.message}`, 'error');
             if (posGrid) {

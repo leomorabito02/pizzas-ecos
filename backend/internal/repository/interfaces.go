@@ -28,9 +28,11 @@ type SaleRepository interface {
 	DeleteSaleDetails(ctx context.Context, ventaID int, detailIDs []int) error
 	UpdateSaleDetail(ctx context.Context, ventaID, detailID, cantidad int, subtotal float64) error
 	RecalculateSaleTotal(ctx context.Context, ventaID int) (float64, error)
+	BelongsToVendor(ctx context.Context, ventaID, vendedorID int) (bool, error)
 	GetAllSales(ctx context.Context, includeCancelled bool, limit, offset, vendedorID int) ([]domain.VentaStats, error)
 	GetSummary(ctx context.Context) (map[string]interface{}, error)
 	GetVendorsWithStats(ctx context.Context) ([]map[string]interface{}, error)
+	GetVendorSummary(ctx context.Context, vendedorID int) (*domain.VendorSummary, error)
 }
 
 // ProductRepository handles persistence for products and combo components.
@@ -45,6 +47,7 @@ type ProductRepository interface {
 // VendorRepository handles persistence for encrypted sales vendors.
 type VendorRepository interface {
 	List(ctx context.Context) ([]domain.Vendedor, error)
+	GetByID(ctx context.Context, id int) (*domain.Vendedor, error)
 	GetIDByName(ctx context.Context, name string) (int, error)
 	Create(ctx context.Context, name string) (int64, error)
 	Update(ctx context.Context, id int, name string) error
@@ -54,6 +57,7 @@ type VendorRepository interface {
 // CustomerRepository handles persistence for encrypted customers.
 type CustomerRepository interface {
 	GetByVendor(ctx context.Context) (map[string][]domain.Cliente, error)
+	GetByVendorID(ctx context.Context, vendedorID int) ([]domain.Cliente, error)
 	GetByName(ctx context.Context, name string) (id int, phone int, found bool, err error)
 	Create(ctx context.Context, name string, phone *int) (int, error)
 	UpdatePhone(ctx context.Context, id int, phone *int) error

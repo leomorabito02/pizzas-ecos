@@ -1,0 +1,340 @@
+import { createAppContainer } from '../core/container.js';
+import {
+    clearChildren,
+    el,
+    formatEstado,
+    icon,
+    parseArgentinoFloat,
+    preventActiveNavReload
+} from '../core/dom.js';
+import { showToast } from '../ui/feedback.js';
+import { createSaleEditModal } from '../ui/sale-edit-modal.js';
+import { renderTableRowsSkeletons } from '../ui/skeletons.js';
+import { openVendorPickerModal, renderActiveVendorBar } from '../ui/vendor-picker.js';
+
+const PREF_MY_LIMIT = 'mySalesPageLimit';
+
+export function initMySalesPage(container = createAppContainer()) {
+    const { api, storage, auth, vendorSession } = container;
+
+    const state = {
+        activeVendor: null,
+        vendedoresCatalog: [],
+        productosCatalog: [],
+        dashboard: null,
+        currentPage: 1,
+        currentLimit: storage.getPreference(PREF_MY_LIMIT, 10) || 10,
+        abortController: null
+    };
+
+    const vendorBarMount = document.getElementById('activeVendorBarMount');
+    const productosListEl = document.getElementById('myProductosList');
+    const deudoresListEl = document.getElementById('myDeudoresList');
+    const tbody = document.getElementById('myVentasTableBody');
+    const filtroEstado = document.getElementById('myFiltroEstado');
+    const filtroEntrega = document.getElementById('myFiltroEntrega');
+    const filtroLimit = document.getElementById('myFiltroLimit');
+    const footerBadge = document.getElementById('userStatusFooter');
+
+    if (filtroLimit) {
+        filtroLimit.value = String(state.currentLimit);
+    }
+
+    const editModal = createSaleEditModal({
+        salesApi: api.sales,
+        onSaved: () => loadVendorDashboard({ bypassCache: true })
+    });
+
+    function setText(id, val) {
+        const node = document.getElementById(id);
+        if (node) node.textContent = String(val);
+    }
+
+    function renderSummary() {
+        const r = state.dashboard?.resumen;
+        if (!r) return;
+
+        setText('myTotalVentas', r.ventas_totales || 0);
+        setText('myVentasCobradas', r.ventas_pagadas || 0);
+        setText('myVentasPendientes', r.ventas_sin_pagar || 0);
+        setText('myVentasEntregadas', r.ventas_entregadas || 0);
+
+        setText('myMontoCobrado', `$${(r.pagado || 0).toFixed(2)}`);
+        setText('myCobradoDetalle', `Efectivo: $${(r.pagado_efectivo || 0).toFixed(2)} · Transf.: $${(r.pagado_transferencia || 0).toFixed(2)}`);
+
+        setText('myMontoPendiente', `$${(r.deuda || 0).toFixed(2)}`);
+        setText('myPendienteDetalle', `Efectivo: $${(r.deuda_efectivo || 0).toFixed(2)} · Transf.: $${(r.deuda_transferencia || 0).toFixed(2)}`);
+
+        setText('myMontoTotal', `$${(r.total || 0).toFixed(2)}`);
+        setText('myEntregasDetalle', `Delivery: ${r.total_delivery || 0} · Retiro: ${r.total_retiro || 0}`);
+
+        // Products sold chips
+        if (productosListEl) {
+            clearChildren(productosListEl);
+            const prods = r.productos_vendidos || [];
+            if (prods.length === 0) {
+                productosListEl.appendChild(el('p', { className: 'no-data', text: 'Todavía no registraste productos vendidos.' }));
+            } else {
+                const frag = document.createDocumentFragment();
+                prods.forEach((p) => {
+                    frag.appendChild(
+                        el('div', { className: 'vendor-product-chip' }, [
+                            icon('local_pizza', { fontSize: '16px' }),
+                            el('span', { text: p.nombre }),
+                            el('strong', { text: `×${p.cantidad}` })
+                        ])
+                    );
+                });
+                productosListEl.appendChild(frag);
+            }
+        }
+
+        // Debtors list with quick edit action
+        if (deudoresListEl) {
+            clearChildren(deudoresListEl);
+            const deudores = r.deudores || [];
+            if (deudores.length === 0) {
+                deudoresListEl.appendChild(
+                    el('div', { className: 'vendedor-pagado-completo', style: { display: 'flex', alignItems: 'center', gap: '6px' } }, [
+                        icon('check_circle', { color: '#16a34a' }),
+                        '¡Excelente! No tenés ventas pendientes de cobro.'
+                    ])
+                );
+            } else {
+                const frag = document.createDocumentFragment();
+                deudores.forEach((d) => {
+                    const metodoLabel = d.payment_method === 'efectivo'
+                        ? 'Efectivo'
+                        : d.payment_method === 'transferencia'
+                            ? 'Transferencia'
+                            : d.payment_method || 'Otro';
+                    frag.appendChild(
+                        el('div', { className: 'debtor-action-row' }, [
+                            el('div', { className: 'debtor-action-meta' }, [
+                                el('strong', { text: d.cliente || 'Sin cliente' }),
+                                el('small', { text: `Venta #${d.venta_id} · ${metodoLabel}` })
+                            ]),
+                            el('div', { className: 'debtor-action-right' }, [
+                                el('span', { className: 'debtor-amount', text: `$${parseArgentinoFloat(d.total).toFixed(2)}` }),
+                                el('button', {
+                                    type: 'button',
+                                    className: 'btn-editar',
+                                    dataset: { editSaleId: d.venta_id },
+                                    text: 'Editar'
+                                })
+                            ])
+                        ])
+                    );
+                });
+                deudoresListEl.appendChild(frag);
+            }
+        }
+    }
+
+    function renderSalesTable() {
+        if (!tbody) return;
+        clearChildren(tbody);
+
+        const estadoVal = filtroEstado?.value || '';
+        const entregaVal = filtroEntrega?.value || '';
+
+        const ventas = (state.dashboard?.ventas || []).filter((v) => {
+            if (estadoVal && v.estado !== estadoVal) return false;
+            if (entregaVal === 'delivery' && v.tipo_entrega !== 'delivery' && v.tipo_entrega !== 'envio') return false;
+            if (entregaVal === 'retiro' && v.tipo_entrega !== 'retiro') return false;
+            return true;
+        });
+
+        if (ventas.length === 0) {
+            tbody.appendChild(
+                el('tr', {}, [
+                    el('td', { colspan: 9, style: { textAlign: 'center', padding: '20px', color: '#999' }, text: 'No tenés ventas para mostrar con estos filtros' })
+                ])
+            );
+            return;
+        }
+
+        const frag = document.createDocumentFragment();
+        ventas.forEach((v) => {
+            const itemsSummary = Array.isArray(v.items) && v.items.length > 0
+                ? v.items.map((it) => {
+                    const p = state.productosCatalog.find((pr) => pr.id === it.product_id);
+                    return `${it.cantidad}x ${p ? p.tipo_pizza : (it.tipo || `Producto #${it.product_id}`)}`;
+                }).join(', ')
+                : 'Sin items';
+
+            const estadoClass = !v.estado || v.estado === 'sin_pagar' ? 'sin-pagar' : String(v.estado).replace('_', '-');
+            const pagoIcon = v.payment_method === 'efectivo'
+                ? icon('payments', null, 'Efectivo')
+                : icon('account_balance', null, 'Transferencia');
+            const entregaIcon = v.tipo_entrega === 'envio' || v.tipo_entrega === 'delivery'
+                ? icon('local_shipping', null, 'Delivery')
+                : icon('storefront', null, 'Retiro');
+
+            frag.appendChild(
+                el('tr', {}, [
+                    el('td', { text: String(v.id) }),
+                    el('td', { text: v.cliente || '' }),
+                    el('td', { text: v.telefono_cliente ? String(v.telefono_cliente) : '-' }),
+                    el('td', { style: { fontSize: '12px' }, text: itemsSummary }),
+                    el('td', {}, [el('strong', { text: `$${parseArgentinoFloat(v.total).toFixed(2)}` })]),
+                    el('td', {}, [el('span', { className: `estado-badge ${estadoClass}`, text: formatEstado(v.estado) })]),
+                    el('td', {}, [pagoIcon]),
+                    el('td', {}, [entregaIcon]),
+                    el('td', {}, [
+                        el('button', {
+                            type: 'button',
+                            className: 'btn-editar',
+                            dataset: { editSaleId: v.id },
+                            text: 'Editar'
+                        })
+                    ])
+                ])
+            );
+        });
+        tbody.appendChild(frag);
+    }
+
+    function updatePaginationUI() {
+        setText('myCurrentPageDisplay', `Página ${state.currentPage}`);
+        const prev = document.getElementById('myBtnPrevPage');
+        const next = document.getElementById('myBtnNextPage');
+        if (prev) {
+            prev.disabled = state.currentPage <= 1;
+            prev.classList.toggle('disabled', state.currentPage <= 1);
+        }
+        if (next) {
+            const hasLess = (state.dashboard?.ventas || []).length < state.currentLimit;
+            next.disabled = hasLess;
+            next.classList.toggle('disabled', hasLess);
+        }
+    }
+
+    function openEditForSaleId(saleId) {
+        const venta = (state.dashboard?.ventas || []).find((v) => v.id === saleId);
+        if (!venta) {
+            showToast('Esta venta está en otra página del listado; navegá a esa página para editarla.', 'info');
+            return;
+        }
+        editModal.open({
+            venta,
+            productos: state.productosCatalog,
+            clientes: state.dashboard?.clientes || [],
+            vendedorId: state.activeVendor?.id || null
+        });
+    }
+
+    async function loadVendorDashboard({ bypassCache = false } = {}) {
+        if (!state.activeVendor) return;
+        if (state.abortController) state.abortController.abort();
+        state.abortController = new AbortController();
+
+        renderTableRowsSkeletons(tbody, Math.min(state.currentLimit, 6), 9);
+
+        try {
+            const resp = await api.sales.getByVendor({
+                vendedorId: state.activeVendor.id,
+                limit: state.currentLimit,
+                page: state.currentPage,
+                bypassCache,
+                signal: state.abortController.signal
+            });
+            state.dashboard = resp?.data || resp || null;
+            renderSummary();
+            renderSalesTable();
+            updatePaginationUI();
+        } catch (err) {
+            if (err.name === 'AbortError') return;
+            showToast(`Error cargando tus ventas: ${err.message}`, 'error');
+        }
+    }
+
+    async function handleSwitchVendor(allowCancel = true) {
+        if (state.vendedoresCatalog.length === 0) return;
+        const chosen = await openVendorPickerModal({
+            vendedores: state.vendedoresCatalog,
+            currentVendorId: state.activeVendor?.id || null,
+            allowCancel
+        });
+        if (!chosen) return;
+
+        state.activeVendor = vendorSession.setSelectedVendor(chosen);
+        state.currentPage = 1;
+        renderActiveVendorBar(vendorBarMount, state.activeVendor, () => handleSwitchVendor(true));
+        await loadVendorDashboard({ bypassCache: true });
+    }
+
+    // Event delegation for Edit buttons (in both table and debtors list)
+    tbody?.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-edit-sale-id]');
+        if (!btn) return;
+        openEditForSaleId(parseInt(btn.dataset.editSaleId, 10));
+    });
+
+    deudoresListEl?.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-edit-sale-id]');
+        if (!btn) return;
+        openEditForSaleId(parseInt(btn.dataset.editSaleId, 10));
+    });
+
+    filtroEstado?.addEventListener('change', renderSalesTable);
+    filtroEntrega?.addEventListener('change', renderSalesTable);
+
+    document.getElementById('myBtnPrevPage')?.addEventListener('click', () => {
+        if (state.currentPage > 1) {
+            state.currentPage--;
+            updatePaginationUI();
+            loadVendorDashboard();
+        }
+    });
+    document.getElementById('myBtnNextPage')?.addEventListener('click', () => {
+        if ((state.dashboard?.ventas || []).length === state.currentLimit) {
+            state.currentPage++;
+            updatePaginationUI();
+            loadVendorDashboard();
+        }
+    });
+    filtroLimit?.addEventListener('change', (e) => {
+        state.currentLimit = parseInt(e.target.value, 10) || 10;
+        storage.setPreference(PREF_MY_LIMIT, state.currentLimit);
+        state.currentPage = 1;
+        updatePaginationUI();
+        loadVendorDashboard();
+    });
+
+    async function bootstrap() {
+        renderTableRowsSkeletons(tbody, 5, 9);
+        try {
+            const [vendorsResp, productsResp] = await Promise.all([
+                api.vendors.list(),
+                api.products.list()
+            ]);
+            state.vendedoresCatalog = Array.isArray(vendorsResp) ? vendorsResp : (vendorsResp?.data || []);
+            state.productosCatalog = Array.isArray(productsResp) ? productsResp : (productsResp?.data || []);
+
+            state.activeVendor = vendorSession.resolveAgainstCatalog(state.vendedoresCatalog);
+            if (!state.activeVendor && state.vendedoresCatalog.length > 0) {
+                const chosen = await openVendorPickerModal({
+                    vendedores: state.vendedoresCatalog,
+                    allowCancel: false
+                });
+                state.activeVendor = vendorSession.setSelectedVendor(chosen);
+            }
+
+            renderActiveVendorBar(vendorBarMount, state.activeVendor, () => handleSwitchVendor(true));
+            await loadVendorDashboard();
+        } catch (err) {
+            showToast(`Error inicializando Mis Ventas: ${err.message}`, 'error');
+        }
+    }
+
+    preventActiveNavReload();
+    auth.syncFooterStatus(footerBadge);
+    bootstrap();
+
+    return { state, loadVendorDashboard };
+}
+
+if (typeof document !== 'undefined' && !window.__ECOS_TEST__) {
+    document.addEventListener('DOMContentLoaded', () => initMySalesPage());
+}

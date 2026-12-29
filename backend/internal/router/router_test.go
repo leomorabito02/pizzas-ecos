@@ -53,6 +53,9 @@ func (noopSaleSvc) GetStatistics(ctx context.Context, limit, offset int) (map[st
 func (noopSaleSvc) GetAllSales(ctx context.Context, limit, offset int, vendedor string) ([]domain.VentaStats, error) {
 	return nil, nil
 }
+func (noopSaleSvc) GetVendorDashboard(ctx context.Context, vendedorID, limit, offset int) (*domain.VendorDashboardResponse, error) {
+	return &domain.VendorDashboardResponse{Vendedor: domain.Vendedor{ID: vendedorID, Nombre: "Test"}}, nil
+}
 
 type noopAuthSvc struct{}
 

@@ -504,6 +504,123 @@ func (r *PostgresSaleRepository) GetVendorsWithStats(ctx context.Context) ([]map
 	return result, nil
 }
 
+// BelongsToVendor verifies whether a sale belongs to the given vendor ID.
+func (r *PostgresSaleRepository) BelongsToVendor(ctx context.Context, ventaID, vendedorID int) (bool, error) {
+	qCtx, cancel := withQueryTimeout(ctx, r.timeout)
+	defer cancel()
+
+	var ownerID int
+	err := execerFromContext(qCtx, r.db).QueryRowContext(qCtx, `
+		SELECT vendedor_id FROM ventas WHERE id = $1
+	`, ventaID).Scan(&ownerID)
+	if err != nil {
+		return false, mapNotFound(err)
+	}
+	return ownerID == vendedorID, nil
+}
+
+// GetVendorSummary computes scoped counts, amounts, sold products, and debtors for one vendor.
+func (r *PostgresSaleRepository) GetVendorSummary(ctx context.Context, vendedorID int) (*domain.VendorSummary, error) {
+	qCtx, cancel := withQueryTimeout(ctx, r.timeout)
+	defer cancel()
+
+	ex := execerFromContext(qCtx, r.db)
+	summary := &domain.VendorSummary{
+		ProductosVendidos: []domain.VendorProductCount{},
+		Deudores:          []domain.VendorDebtor{},
+	}
+
+	err := ex.QueryRowContext(qCtx, `
+		SELECT
+			COUNT(*) AS ventas_totales,
+			COUNT(CASE WHEN v.estado='sin_pagar' THEN 1 END) AS ventas_sin_pagar,
+			COUNT(CASE WHEN v.estado IN ('pagada', 'entregada') THEN 1 END) AS ventas_pagadas,
+			COUNT(CASE WHEN v.estado='entregada' THEN 1 END) AS ventas_entregadas,
+			COUNT(CASE WHEN v.tipo_entrega IN ('delivery', 'envio') OR v.tipo_entrega IS NULL OR v.tipo_entrega = '' THEN 1 END) AS total_delivery,
+			COUNT(CASE WHEN v.tipo_entrega='retiro' THEN 1 END) AS total_retiro,
+			COALESCE(SUM(CASE WHEN v.estado='sin_pagar' THEN v.total ELSE 0 END), 0) AS deuda,
+			COALESCE(SUM(CASE WHEN v.estado='sin_pagar' AND v.payment_method='efectivo' THEN v.total ELSE 0 END), 0) AS deuda_efectivo,
+			COALESCE(SUM(CASE WHEN v.estado='sin_pagar' AND v.payment_method='transferencia' THEN v.total ELSE 0 END), 0) AS deuda_transferencia,
+			COALESCE(SUM(CASE WHEN v.estado IN ('pagada', 'entregada') THEN v.total ELSE 0 END), 0) AS pagado,
+			COALESCE(SUM(CASE WHEN v.estado IN ('pagada', 'entregada') AND v.payment_method='efectivo' THEN v.total ELSE 0 END), 0) AS pagado_efectivo,
+			COALESCE(SUM(CASE WHEN v.estado IN ('pagada', 'entregada') AND v.payment_method='transferencia' THEN v.total ELSE 0 END), 0) AS pagado_transferencia,
+			COALESCE(SUM(v.total), 0) AS total
+		FROM ventas v
+		WHERE v.vendedor_id = $1 AND v.estado != 'cancelada'
+	`, vendedorID).Scan(
+		&summary.VentasTotales,
+		&summary.VentasSinPagar,
+		&summary.VentasPagadas,
+		&summary.VentasEntregadas,
+		&summary.TotalDelivery,
+		&summary.TotalRetiro,
+		&summary.Deuda,
+		&summary.DeudaEfectivo,
+		&summary.DeudaTransferencia,
+		&summary.Pagado,
+		&summary.PagadoEfectivo,
+		&summary.PagadoTransferencia,
+		&summary.Total,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	pRows, err := ex.QueryContext(qCtx, `
+		SELECT p.tipo_pizza, COALESCE(SUM(dv.cantidad), 0) AS cantidad
+		FROM detalle_ventas dv
+		JOIN ventas v ON dv.venta_id = v.id
+		JOIN productos p ON dv.producto_id = p.id
+		WHERE v.vendedor_id = $1 AND v.estado != 'cancelada'
+		GROUP BY p.id, p.tipo_pizza
+		ORDER BY cantidad DESC
+	`, vendedorID)
+	if err != nil {
+		return nil, err
+	}
+	for pRows.Next() {
+		var item domain.VendorProductCount
+		if err := pRows.Scan(&item.Nombre, &item.Cantidad); err != nil {
+			pRows.Close()
+			return nil, err
+		}
+		summary.TotalItems += item.Cantidad
+		summary.ProductosVendidos = append(summary.ProductosVendidos, item)
+	}
+	pRows.Close()
+
+	dRows, err := ex.QueryContext(qCtx, `
+		SELECT v.id, COALESCE(c.nombre, ''), v.payment_method, v.total
+		FROM ventas v
+		LEFT JOIN clientes c ON v.cliente_id = c.id
+		WHERE v.vendedor_id = $1 AND v.estado = 'sin_pagar'
+		ORDER BY v.created_at DESC
+	`, vendedorID)
+	if err != nil {
+		return nil, err
+	}
+	for dRows.Next() {
+		var d domain.VendorDebtor
+		var encCliente string
+		if err := dRows.Scan(&d.VentaID, &encCliente, &d.PaymentMethod, &d.Total); err != nil {
+			dRows.Close()
+			return nil, err
+		}
+		d.Cliente = "Sin cliente"
+		if encCliente != "" {
+			if dec, err := r.crypto.Decrypt(encCliente); err == nil {
+				d.Cliente = dec
+			} else {
+				d.Cliente = encCliente
+			}
+		}
+		summary.Deudores = append(summary.Deudores, d)
+	}
+	dRows.Close()
+
+	return summary, nil
+}
+
 // mapNotFound converts sql.ErrNoRows to domain.ErrNotFound.
 func mapNotFound(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {

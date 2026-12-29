@@ -101,6 +101,16 @@ export class SalesApi {
             signal
         });
     }
+
+    getByVendor({ vendedorId, limit = 10, page = 1, bypassCache = false, signal = null } = {}) {
+        const qs = `?vendedor_id=${encodeURIComponent(vendedorId)}&limit=${encodeURIComponent(limit)}&page=${encodeURIComponent(page)}`;
+        return this._http.request(`/ventas/vendedor${qs}`, {
+            cacheKey: `sales:vendor:${vendedorId}:${limit}:${page}`,
+            cacheTTL: this._config.cacheTTL.sales,
+            bypassCache,
+            signal
+        });
+    }
 }
 
 export class ProductsApi {
