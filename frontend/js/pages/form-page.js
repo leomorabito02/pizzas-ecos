@@ -15,6 +15,9 @@ export function initFormPage(container = createAppContainer()) {
         datosNegocio: { vendedores: [], productos: [], clientesPorVendedor: {} },
         activeVendor: null,
         productosEnVenta: [],
+        lastCreatedSale: null,
+        cancelConfirmArmed: false,
+        isCancellingSale: false,
         isSubmitting: false
     };
 
@@ -35,15 +38,45 @@ export function initFormPage(container = createAppContainer()) {
     const waPhoneHint = document.getElementById('waPhoneHint');
     const btnEnviarWhatsapp = document.getElementById('btnEnviarWhatsapp');
     const btnCerrarModal = document.getElementById('btnCerrarModal');
+    const btnCancelarVenta = document.getElementById('btnCancelarVentaConfirm');
+    const btnCancelarLabel = btnCancelarVenta?.querySelector('.btn-cancel-sale-label');
+
+    function resetCancelButton() {
+        state.cancelConfirmArmed = false;
+        state.isCancellingSale = false;
+        if (btnCancelarVenta) {
+            btnCancelarVenta.disabled = false;
+            btnCancelarVenta.classList.remove('is-confirming');
+        }
+        if (btnCancelarLabel) {
+            btnCancelarLabel.textContent = 'Cancelar venta';
+        }
+    }
 
     function closeConfirmationModal() {
         modalConfirmacion?.classList.add('hidden');
+        state.lastCreatedSale = null;
+        resetCancelButton();
     }
 
-    function openConfirmationModal({ tipoEntrega, estado, telefono }) {
+    function openConfirmationModal({ saleId, cliente, items, total, paymentMethod, tipoEntrega, estado, telefono }) {
         if (!modalConfirmacion) return;
+        state.lastCreatedSale = {
+            id: saleId,
+            paymentMethod,
+            tipoEntrega
+        };
+        resetCancelButton();
+        if (btnCancelarVenta) {
+            btnCancelarVenta.classList.toggle('hidden', !saleId);
+        }
+
         const cfg = state.datosNegocio.config || {};
         const message = buildWhatsAppMessage({
+            cliente,
+            items,
+            total,
+            paymentMethod,
             tipoEntrega,
             estado,
             fechaEntrega: cfg.fecha_entrega,
@@ -62,6 +95,37 @@ export function initFormPage(container = createAppContainer()) {
 
         modalConfirmacion.classList.remove('hidden');
     }
+
+    btnCancelarVenta?.addEventListener('click', async () => {
+        if (!state.lastCreatedSale?.id || state.isCancellingSale) return;
+
+        if (!state.cancelConfirmArmed) {
+            state.cancelConfirmArmed = true;
+            btnCancelarVenta.classList.add('is-confirming');
+            if (btnCancelarLabel) {
+                btnCancelarLabel.textContent = '¿Confirmar cancelación? Tocá de nuevo';
+            }
+            return;
+        }
+
+        state.isCancellingSale = true;
+        btnCancelarVenta.disabled = true;
+        if (btnCancelarLabel) btnCancelarLabel.textContent = 'Cancelando...';
+
+        try {
+            await api.sales.update(state.lastCreatedSale.id, {
+                ...(state.activeVendor?.id ? { vendedor_id: state.activeVendor.id } : {}),
+                estado: 'cancelada',
+                payment_method: state.lastCreatedSale.paymentMethod,
+                tipo_entrega: state.lastCreatedSale.tipoEntrega
+            });
+            showToast('Venta cancelada correctamente', 'info');
+            closeConfirmationModal();
+        } catch (err) {
+            showToast(err.message || 'Error al cancelar la venta', 'error');
+            resetCancelButton();
+        }
+    });
 
     btnCerrarModal?.addEventListener('click', closeConfirmationModal);
     modalConfirmacion?.addEventListener('click', (e) => {
@@ -393,10 +457,19 @@ export function initFormPage(container = createAppContainer()) {
         setButtonLoading(submitBtn, true);
 
         try {
-            await api.sales.create(payload);
+            const createResp = await api.sales.create(payload);
+            const createdSaleId = createResp?.data?.id || createResp?.id || null;
             showToast('Venta registrada exitosamente', 'success');
 
+            const soldItems = state.productosEnVenta.map((p) => ({ ...p }));
+            const soldTotal = soldItems.reduce((sum, p) => sum + p.total, 0);
+
             openConfirmationModal({
+                saleId: createdSaleId,
+                cliente,
+                items: soldItems,
+                total: soldTotal,
+                paymentMethod,
                 tipoEntrega,
                 estado,
                 telefono

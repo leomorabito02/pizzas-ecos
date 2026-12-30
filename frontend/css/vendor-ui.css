@@ -400,6 +400,38 @@ body.vendor-picker-open {
     background-color: #1ebe5d;
 }
 
+.btn-cancel-sale {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 11px 20px;
+    border-radius: 100px;
+    border: 1px solid #dc2626;
+    background-color: #fef2f2;
+    color: #dc2626;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-cancel-sale:hover {
+    background-color: #fee2e2;
+}
+
+.btn-cancel-sale.is-confirming {
+    background-color: #dc2626;
+    color: #ffffff;
+    border-color: #b91c1c;
+}
+
+.btn-cancel-sale:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
 @media (max-width: 768px) {
     .col-acciones,
     .debtor-action-row .btn-editar {

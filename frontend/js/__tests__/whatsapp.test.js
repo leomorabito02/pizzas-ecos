@@ -20,56 +20,68 @@ describe('WhatsApp Confirmation Helper', () => {
         expect(normalizeWhatsAppPhone('')).toBe('');
     });
 
-    test('builds retiro message with payment reminder ONLY when sin_pagar', () => {
-        // Arrange & Act
-        const unpaid = buildWhatsAppMessage({
+    test('builds structured retiro message with items, amount, and payment reminder ONLY when sin_pagar', () => {
+        // Arrange
+        const baseOrder = {
+            cliente: 'María',
+            items: [{ nombre: 'Muzzarella', cantidad: 2, total: 10000 }],
+            total: 10000,
+            paymentMethod: 'efectivo',
             tipoEntrega: 'retiro',
-            estado: 'sin_pagar',
             fechaEntrega: '2026-07-18',
             lugarRetiro: 'Parroquia San Juan'
-        });
-        const paid = buildWhatsAppMessage({
-            tipoEntrega: 'retiro',
-            estado: 'pagada',
-            fechaEntrega: '2026-07-18',
-            lugarRetiro: 'Parroquia San Juan'
-        });
+        };
+
+        // Act
+        const unpaid = buildWhatsAppMessage({ ...baseOrder, estado: 'sin_pagar' });
+        const paid = buildWhatsAppMessage({ ...baseOrder, estado: 'pagada' });
 
         // Assert
-        expect(unpaid).toBe(
-            'Gracias por tu ayuda, podés retirar tu pedido el día 18/07/2026 en Parroquia San Juan\n' +
-            'Recordá por favor completar el pago de tu pedido para que podamos comprar los ingredientes necesarios'
-        );
-        expect(paid).toBe('Gracias por tu ayuda, podés retirar tu pedido el día 18/07/2026 en Parroquia San Juan');
+        expect(unpaid).toContain('¡Hola *María*!');
+        expect(unpaid).toContain('*Resumen de tu pedido:*');
+        expect(unpaid).toContain('• 2x Muzzarella');
+        expect(unpaid).toContain('*Monto a pagar:*');
+        expect(unpaid).toContain('*Método de pago:* Efectivo');
+        expect(unpaid).toContain('Podés retirar tu pedido el día *18/07/2026* en *Parroquia San Juan*.');
+        expect(unpaid).toContain('Recordá por favor completar el pago de tu pedido para que podamos comprar los ingredientes necesarios.');
+        expect(unpaid).toContain('Podés transferirnos al alias: *ecos.esperanza*');
+        expect(unpaid).toContain('A nombre de Leonardo Morabito');
+        expect(unpaid).toContain('Cuenta en NaranjaX');
+        expect(unpaid).toContain('Y compartime el comprobante, por favor.');
+
+        expect(paid).toContain('*Total:*');
+        expect(paid).not.toContain('Recordá por favor completar el pago');
+        expect(paid).not.toContain('ecos.esperanza');
     });
 
-    test('builds delivery message with payment reminder ONLY when sin_pagar', () => {
-        // Arrange & Act
-        const unpaid = buildWhatsAppMessage({
+    test('builds structured delivery message with payment reminder ONLY when sin_pagar', () => {
+        // Arrange
+        const baseOrder = {
+            cliente: 'Carlos',
+            items: [{ nombre: 'Napolitana', cantidad: 1, total: 6000 }],
+            total: 6000,
+            paymentMethod: 'transferencia',
             tipoEntrega: 'delivery',
-            estado: 'sin_pagar',
             fechaEntrega: '2026-07-18',
             lugarRetiro: 'Parroquia San Juan'
-        });
-        const paid = buildWhatsAppMessage({
-            tipoEntrega: 'delivery',
-            estado: 'entregada',
-            fechaEntrega: '2026-07-18',
-            lugarRetiro: 'Parroquia San Juan'
-        });
+        };
+
+        // Act
+        const unpaid = buildWhatsAppMessage({ ...baseOrder, estado: 'sin_pagar' });
+        const paid = buildWhatsAppMessage({ ...baseOrder, estado: 'entregada' });
 
         // Assert
-        expect(unpaid).toBe(
-            'Gracias por tu ayuda, voy a estar coordinando con vos la entrega el día 18/07/2026\n' +
-            'Recordá por favor completar el pago para que podamos comprar los ingredientes necesarios'
-        );
-        expect(paid).toBe('Gracias por tu ayuda, voy a estar coordinando con vos la entrega el día 18/07/2026');
+        expect(unpaid).toContain('• 1x Napolitana');
+        expect(unpaid).toContain('*Método de pago:* Transferencia');
+        expect(unpaid).toContain('Voy a estar coordinando con vos la entrega el día *18/07/2026*.');
+        expect(unpaid).toContain('Recordá por favor completar el pago para que podamos comprar los ingredientes necesarios.');
+        expect(paid).not.toContain('Recordá por favor completar el pago');
     });
 
-    test('builds wa.me URL with phone or contact-picker fallback', () => {
+    test('builds api.whatsapp.com URL with phone or contact-picker fallback', () => {
         expect(buildWhatsAppURL({ phone: '1155554444', message: 'Hola' }))
-            .toBe('https://wa.me/5491155554444?text=Hola');
+            .toBe('https://api.whatsapp.com/send?phone=5491155554444&text=Hola');
         expect(buildWhatsAppURL({ phone: 0, message: 'Hola' }))
-            .toBe('https://wa.me/?text=Hola');
+            .toBe('https://api.whatsapp.com/send?text=Hola');
     });
 });

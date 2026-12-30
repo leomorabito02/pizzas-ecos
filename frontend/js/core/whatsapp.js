@@ -1,3 +1,5 @@
+import { formatCurrency, formatEstado } from './dom.js';
+
 /**
  * WhatsApp message formatting and wa.me URL builder for post-sale customer confirmation.
  */
@@ -31,36 +33,109 @@ export function normalizeWhatsAppPhone(rawPhone) {
     return `549${digits}`;
 }
 
+function formatPaymentMethod(method) {
+    const normalized = String(method || '').trim().toLowerCase();
+    const map = {
+        efectivo: 'Efectivo',
+        transferencia: 'Transferencia',
+        tarjeta: 'Tarjeta',
+        qr: 'QR'
+    };
+    return map[normalized] || normalized;
+}
+
 /**
- * Builds the exact WhatsApp confirmation message based on delivery type and payment status.
- * The payment reminder line is included ONLY when estado === 'sin_pagar'.
+ * Builds a structured WhatsApp confirmation message including order items, total, payment info,
+ * delivery details, and payment reminder ONLY when estado === 'sin_pagar'.
  */
-export function buildWhatsAppMessage({ tipoEntrega, estado, fechaEntrega, lugarRetiro }) {
+export function buildWhatsAppMessage({
+    cliente = '',
+    items = [],
+    total = null,
+    paymentMethod = '',
+    tipoEntrega,
+    estado,
+    fechaEntrega,
+    lugarRetiro
+}) {
     const fecha = formatDeliveryDate(fechaEntrega);
     const lugar = String(lugarRetiro || '').trim() || 'la parroquia';
     const isUnpaid = String(estado || '').trim().toLowerCase() === 'sin_pagar';
     const isRetiro = String(tipoEntrega || '').trim().toLowerCase() === 'retiro';
+    const cleanCliente = String(cliente || '').trim();
 
-    if (isRetiro) {
-        const base = `Gracias por tu ayuda, podés retirar tu pedido el día ${fecha} en ${lugar}`;
-        return isUnpaid
-            ? `${base}\nRecordá por favor completar el pago de tu pedido para que podamos comprar los ingredientes necesarios`
-            : base;
+    const greeting = cleanCliente ? `¡Hola *${cleanCliente}*! 👋` : '¡Hola! 👋';
+    const lines = [
+        greeting,
+        'Gracias por ayudar al grupo Ecos de Esperanza a irse de misión!'
+    ];
+
+    if (Array.isArray(items) && items.length > 0) {
+        lines.push('', '*Resumen de tu pedido:*');
+        items.forEach((item) => {
+            const name = item.nombre || item.tipo_pizza || item.tipo || 'Producto';
+            const qty = item.cantidad || 1;
+            const subtotal = typeof item.total === 'number'
+                ? item.total
+                : (Number(item.precio) || 0) * qty;
+            const pricePart = subtotal > 0 ? ` (${formatCurrency(subtotal)})` : '';
+            lines.push(`• ${qty}x ${name}${pricePart}`);
+        });
     }
 
-    const base = `Gracias por tu ayuda, voy a estar coordinando con vos la entrega el día ${fecha}`;
-    return isUnpaid
-        ? `${base}\nRecordá por favor completar el pago para que podamos comprar los ingredientes necesarios`
-        : base;
+    const computedTotal = typeof total === 'number'
+        ? total
+        : (Array.isArray(items) ? items.reduce((sum, it) => sum + (Number(it.total) || 0), 0) : 0);
+
+    const paymentDetails = [];
+    if (computedTotal > 0) {
+        const label = isUnpaid ? '*Monto a pagar:*' : '*Total:*';
+        paymentDetails.push(`${label} ${formatCurrency(computedTotal)}`);
+    }
+    if (paymentMethod) {
+        paymentDetails.push(`*Método de pago:* ${formatPaymentMethod(paymentMethod)}`);
+    }
+    if (estado) {
+        paymentDetails.push(`*Estado:* ${formatEstado(estado)}`);
+    }
+    if (paymentDetails.length > 0) {
+        lines.push('', ...paymentDetails);
+    }
+
+    lines.push('');
+    if (isRetiro) {
+        lines.push(`Podés retirar tu pedido el día *${fecha}* en *${lugar}*.`);
+        if (isUnpaid) {
+            lines.push('Recordá por favor completar el pago de tu pedido para que podamos comprar los ingredientes necesarios.');
+        }
+    } else {
+        lines.push(`Voy a estar coordinando con vos la entrega el día *${fecha}*.`);
+        if (isUnpaid) {
+            lines.push('Recordá por favor completar el pago para que podamos comprar los ingredientes necesarios.');
+        }
+    }
+
+    if (isUnpaid) {
+        lines.push(
+            '',
+            'Podés transferirnos al alias: *ecos.esperanza*',
+            'A nombre de Leonardo Morabito',
+            'Cuenta en NaranjaX',
+            'Y compartime el comprobante, por favor.'
+        );
+    }
+
+    return lines.join('\n');
 }
 
 /**
- * Builds a safe https://wa.me URL with pre-filled encoded text.
+ * Builds a safe https://api.whatsapp.com/send URL with pre-filled UTF-8 encoded text
+ * (avoids wa.me redirect bug that corrupts 4-byte UTF-8 emojis into replacement chars).
  */
 export function buildWhatsAppURL({ phone, message }) {
     const normalizedPhone = normalizeWhatsAppPhone(phone);
     const encoded = encodeURIComponent(message || '');
     return normalizedPhone
-        ? `https://wa.me/${normalizedPhone}?text=${encoded}`
-        : `https://wa.me/?text=${encoded}`;
+        ? `https://api.whatsapp.com/send?phone=${normalizedPhone}&text=${encoded}`
+        : `https://api.whatsapp.com/send?text=${encoded}`;
 }

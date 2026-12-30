@@ -73,21 +73,20 @@ export function initAdminPage(container = createAppContainer()) {
         const lugarRetiro = document.getElementById('configLugarRetiro')?.value || '';
         const retiroEl = document.getElementById('previewConfigRetiro');
         const deliveryEl = document.getElementById('previewConfigDelivery');
+        const sampleOrder = {
+            cliente: 'María',
+            items: [{ nombre: 'Muzzarella', cantidad: 2, total: 10000 }],
+            total: 10000,
+            paymentMethod: 'efectivo',
+            estado: 'sin_pagar',
+            fechaEntrega,
+            lugarRetiro
+        };
         if (retiroEl) {
-            retiroEl.textContent = buildWhatsAppMessage({
-                tipoEntrega: 'retiro',
-                estado: 'sin_pagar',
-                fechaEntrega,
-                lugarRetiro
-            });
+            retiroEl.textContent = buildWhatsAppMessage({ ...sampleOrder, tipoEntrega: 'retiro' });
         }
         if (deliveryEl) {
-            deliveryEl.textContent = buildWhatsAppMessage({
-                tipoEntrega: 'delivery',
-                estado: 'sin_pagar',
-                fechaEntrega,
-                lugarRetiro
-            });
+            deliveryEl.textContent = buildWhatsAppMessage({ ...sampleOrder, tipoEntrega: 'delivery' });
         }
     }
 
