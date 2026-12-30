@@ -12,7 +12,7 @@ export function createConfig(overrides = {}) {
             products: 45_000,
             vendors: 45_000,
             sales: 20_000,
-            ...(overrides.cacheTTL || {})
+            ...overrides.cacheTTL
         })
     });
 }

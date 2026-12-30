@@ -3,11 +3,12 @@
  * The JWT itself is never readable by JavaScript or stored in localStorage/sessionStorage.
  */
 export class AuthService {
+    _currentUser = null;
+
     constructor({ authApi, storage, navigate = (url) => { window.location.href = url; } }) {
         this._authApi = authApi;
         this._storage = storage;
         this._navigate = navigate;
-        this._currentUser = null;
     }
 
     async fetchCurrentUser() {
@@ -53,7 +54,7 @@ export class AuthService {
     async syncFooterStatus(badgeEl) {
         if (!badgeEl) return null;
         const user = await this.fetchCurrentUser();
-        if (user && user.username) {
+        if (user?.username) {
             badgeEl.textContent = user.username;
             badgeEl.classList.add('registered');
         } else {

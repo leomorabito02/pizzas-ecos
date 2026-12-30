@@ -12,7 +12,7 @@ export class VendorSessionService {
     getSelectedVendor() {
         const saved = this._storage.getPreference(PREF_KEY, null);
         if (!saved || typeof saved !== 'object') return null;
-        const id = parseInt(saved.id, 10);
+        const id = Number.parseInt(saved.id, 10);
         const nombre = typeof saved.nombre === 'string' ? saved.nombre.trim() : '';
         if (!id || id <= 0 || !nombre) return null;
         return { id, nombre };
@@ -20,7 +20,7 @@ export class VendorSessionService {
 
     setSelectedVendor(vendor) {
         if (!vendor) return null;
-        const id = parseInt(vendor.id, 10);
+        const id = Number.parseInt(vendor.id, 10);
         const nombre = String(vendor.nombre || '').trim();
         if (!id || id <= 0 || !nombre) return null;
         const clean = { id, nombre };

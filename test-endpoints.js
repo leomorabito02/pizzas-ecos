@@ -5,8 +5,8 @@
  * Ejecuta pruebas contra el servidor backend para verificar funcionalidad
  */
 
-const https = require('https');
-const http = require('http');
+const https = require('node:https');
+const http = require('node:http');
 
 // Configuración
 const BASE_URL = process.env.BACKEND_URL || 'http://localhost:8080';
@@ -169,7 +169,7 @@ async function testAuthLogin() {
     body: { username, password }
   });
 
-  if (response.status === 200 && response.data && response.data.data && response.data.data.token) {
+  if (response.status === 200 && response.data?.data?.token) {
     authToken = response.data.data.token;
     return true;
   }
@@ -183,7 +183,7 @@ async function testAuthLogin() {
 async function testGetProductos() {
   const response = await makeRequest(`${API_BASE}/productos`);
   return validateResponse(response, 200, (data) => {
-    if (!data || !data.data) return false;
+    if (!data?.data) return false;
     if (!Array.isArray(data.data)) return false;
 
     // Si hay productos, verificar estructura
@@ -216,7 +216,7 @@ async function testUpdateProducto() {
   // Primero obtener productos
   const productosResp = await makeRequest(`${API_BASE}/productos`);
 
-  if (productosResp.data && productosResp.data.data && productosResp.data.data.length > 0) {
+  if (productosResp.data?.data?.length > 0) {
     const producto = productosResp.data.data[0];
     const updateData = {
       tipo_pizza: producto.tipo_pizza,
@@ -237,7 +237,11 @@ async function testUpdateProducto() {
 }
 
 async function testValidationErrors() {
-  // Probar crear venta con datos inválidos (endpoint público: debe retornar 400 Bad Request)
+  // Check runtime feature toggle so a paused campaign expects 403 on POST /ventas
+  // while still verifying 400 validation errors on POST /auth/login.
+  const cfgResp = await makeRequest(`${API_BASE}/config`);
+  const salesEnabled = cfgResp.data?.data?.ventas_habilitadas !== false;
+
   const invalidVenta = {
     vendedor: '',
     cliente: '',
@@ -250,8 +254,20 @@ async function testValidationErrors() {
     body: invalidVenta
   });
 
-  // Debería retornar 400 Bad Request
-  return response.status === 400;
+  if (salesEnabled) {
+    return response.status === 400;
+  }
+
+  if (response.status !== 403) {
+    return `Sales disabled in config, expected 403 on POST /ventas, got ${response.status}`;
+  }
+
+  const loginInvalid = await makeRequest(`${API_BASE}/auth/login`, {
+    method: 'POST',
+    body: { username: '', password: '' }
+  });
+
+  return loginInvalid.status === 400;
 }
 
 async function testUnauthorizedAccess() {
@@ -326,7 +342,7 @@ async function testDataLimits() {
  */
 async function testGetVendedores() {
   const response = await makeRequest(`${API_BASE}/vendedores`);
-  return validateResponse(response, 200, (data) => data && data.data && Array.isArray(data.data));
+  return validateResponse(response, 200, (data) => data?.data && Array.isArray(data.data));
 }
 
 /**
@@ -339,7 +355,7 @@ async function testGetVentas() {
 
 async function testGetEstadisticas() {
   const response = await makeRequest(`${API_BASE}/ventas/estadisticas`);
-  return validateResponse(response, 200, (data) => data && data.data && typeof data.data === 'object');
+  return validateResponse(response, 200, (data) => data?.data && typeof data.data === 'object');
 }
 
 async function testCreateVenta() {
@@ -347,8 +363,8 @@ async function testCreateVenta() {
   const productosResp = await makeRequest(`${API_BASE}/productos`);
   const vendedoresResp = await makeRequest(`${API_BASE}/vendedores`);
 
-  if (productosResp.data && productosResp.data.data && productosResp.data.data.length > 0 &&
-      vendedoresResp.data && vendedoresResp.data.data && vendedoresResp.data.data.length > 0) {
+  if (productosResp.data?.data?.length > 0 &&
+      vendedoresResp.data?.data?.length > 0) {
 
     const ventaData = {
       vendedor: vendedoresResp.data.data[0].nombre,
@@ -381,7 +397,7 @@ async function testCreateVenta() {
 async function testGetDataInicial() {
   const response = await makeRequest(`${API_BASE}/data`);
   return validateResponse(response, 200, (data) => {
-    if (!data || !data.data) return false;
+    if (!data?.data) return false;
 
     const d = data.data;
     return d.vendedores && Array.isArray(d.vendedores) &&
@@ -457,7 +473,7 @@ async function main() {
 
 // Ejecutar pruebas
 if (require.main === module) {
-  main().catch((error) => {
+  main().catch((error) => { // NOSONAR: CommonJS script cannot use top-level await
     console.error(`${colors.red}Error fatal:${colors.reset}`, error);
     process.exit(1);
   });

@@ -22,9 +22,9 @@ export function applyTheme(theme, doc = typeof document !== 'undefined' ? docume
     if (!doc) return normalized;
 
     if (normalized === 'dark') {
-        doc.documentElement.setAttribute('data-theme', 'dark');
+        doc.documentElement.dataset.theme = 'dark';
     } else {
-        doc.documentElement.removeAttribute('data-theme');
+        delete doc.documentElement.dataset.theme;
     }
 
     const meta = doc.querySelector('meta[name="theme-color"]');
@@ -55,7 +55,7 @@ export function setTheme(theme, storage = typeof window !== 'undefined' ? window
  * Toggles between 'light' and 'dark' theme and persists the new choice.
  */
 export function toggleTheme(storage = typeof window !== 'undefined' ? window.localStorage : null, doc = typeof document !== 'undefined' ? document : null) {
-    const current = doc?.documentElement?.getAttribute('data-theme') === 'dark' ? 'dark' : getSavedTheme(storage);
+    const current = doc?.documentElement?.dataset?.theme === 'dark' ? 'dark' : getSavedTheme(storage);
     return setTheme(current === 'dark' ? 'light' : 'dark', storage, doc);
 }
 

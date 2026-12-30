@@ -13,6 +13,7 @@ function createFakeDoc() {
     const attrs = new Map();
     return {
         documentElement: {
+            dataset: {},
             setAttribute(k, v) { attrs.set(k, v); },
             removeAttribute(k) { attrs.delete(k); },
             getAttribute(k) { return attrs.get(k) ?? null; }
@@ -34,13 +35,13 @@ describe('Theme Manager (Light default + localStorage persistence)', () => {
 
         expect(toggleTheme(storage, doc)).toBe('dark');
         expect(getSavedTheme(storage)).toBe('dark');
-        expect(doc.documentElement.getAttribute('data-theme')).toBe('dark');
+        expect(doc.documentElement.dataset.theme).toBe('dark');
 
         expect(toggleTheme(storage, doc)).toBe('light');
         expect(getSavedTheme(storage)).toBe('light');
-        expect(doc.documentElement.getAttribute('data-theme')).toBeNull();
+        expect(doc.documentElement.dataset.theme).toBeUndefined();
 
         setTheme('dark', storage, doc);
-        expect(doc.documentElement.getAttribute('data-theme')).toBe('dark');
+        expect(doc.documentElement.dataset.theme).toBe('dark');
     });
 });

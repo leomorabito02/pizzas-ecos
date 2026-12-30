@@ -98,7 +98,7 @@ export class StorageService {
             const toRemove = [];
             for (let i = 0; i < this._session.length; i++) {
                 const k = this._session.key(i);
-                if (k && k.startsWith(fullPrefix)) {
+                if (k?.startsWith(fullPrefix)) {
                     toRemove.push(k);
                 }
             }
