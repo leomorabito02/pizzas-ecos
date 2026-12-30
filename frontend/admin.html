@@ -98,8 +98,8 @@
                 </div>
 
                 <div class="card danger-zone" data-superadmin-only="true">
-                    <h3><span class="material-symbols-outlined" style="vertical-align: middle; color: #F44336; margin-right: 8px;">warning</span>Zona de Peligro</h3>
-                    <p style="margin-bottom: 15px; color: #666;">Esta acción eliminará todos los datos operativos (ventas, donaciones, productos, vendedores, clientes) pero mantendrá los usuarios y la auditoría.</p>
+                    <h3><span class="material-symbols-outlined" style="vertical-align: middle; color: var(--md-sys-color-error); margin-right: 8px;">warning</span>Zona de Peligro</h3>
+                    <p class="danger-zone-desc">Esta acción eliminará todos los datos operativos (ventas, donaciones, productos, vendedores, clientes) pero mantendrá los usuarios y la auditoría.</p>
                     <button id="clearDatabaseBtn" class="btn-danger"><span class="material-symbols-outlined">delete_forever</span> Limpiar Base de Datos</button>
                 </div>
             </div>
@@ -131,10 +131,10 @@
                                 <label for="newProductEsCombo" style="margin: 0; cursor: pointer;">Es un Combo</label>
                             </div>
                         </div>
-                        <div id="newProductComponentesContainer" class="hidden card" style="background: #f9f9f9; padding: 15px; margin-bottom: 15px; border-radius: 8px;">
-                            <h4 style="margin-top: 0;">Componentes del Combo</h4>
+                        <div id="newProductComponentesContainer" class="hidden combo-components-box">
+                            <h4>Componentes del Combo</h4>
                             <div id="newProductComponentesList"></div>
-                            <button type="button" class="btn-small" id="btnAddComponenteNew" style="margin-top: 10px;">+ Agregar Producto</button>
+                            <button type="button" class="btn-small btn-add-component" id="btnAddComponenteNew">+ Agregar Producto</button>
                         </div>
                         <button type="submit" class="btn-submit">Crear Producto</button>
                     </form>
@@ -142,7 +142,7 @@
 
                 <div class="card">
                     <h3>Productos Existentes</h3>
-                    <div id="productosTableContainer">
+                    <div id="productosTableContainer" class="table-container">
                         <p class="no-data">Cargando productos...</p>
                     </div>
                 </div>
@@ -174,10 +174,10 @@
                                 <input type="checkbox" id="editProductEsCombo" style="width: 20px; height: 20px;">
                                 <label for="editProductEsCombo" style="margin: 0; cursor: pointer;">Es un Combo</label>
                             </div>
-                            <div id="editProductComponentesContainer" class="hidden card" style="background: #f9f9f9; padding: 15px; margin-bottom: 15px; border-radius: 8px;">
-                                <h4 style="margin-top: 0;">Componentes del Combo</h4>
+                            <div id="editProductComponentesContainer" class="hidden combo-components-box">
+                                <h4>Componentes del Combo</h4>
                                 <div id="editProductComponentesList"></div>
-                                <button type="button" class="btn-small" id="btnAddComponenteEdit" style="margin-top: 10px;">+ Agregar Producto</button>
+                                <button type="button" class="btn-small btn-add-component" id="btnAddComponenteEdit">+ Agregar Producto</button>
                             </div>
                             <div class="modal-actions">
                                 <button type="submit" class="btn-submit">Guardar Cambios</button>
@@ -228,7 +228,7 @@
 
                 <div class="card">
                     <h3>Vendedores Existentes</h3>
-                    <div id="vendedoresTableContainer">
+                    <div id="vendedoresTableContainer" class="table-container">
                         <p class="no-data">Cargando vendedores...</p>
                     </div>
                 </div>
@@ -238,7 +238,7 @@
             <div id="donaciones" class="content-section">
                 <div class="card">
                     <h3>Donaciones Registradas</h3>
-                    <div id="donacionesTableContainer">
+                    <div id="donacionesTableContainer" class="table-container">
                         <p class="no-data">Cargando donaciones...</p>
                     </div>
                 </div>
@@ -275,7 +275,7 @@
 
                 <div class="card">
                     <h3>Administradores Existentes</h3>
-                    <div id="usuariosTableContainer">
+                    <div id="usuariosTableContainer" class="table-container">
                         <p class="no-data">Cargando usuarios...</p>
                     </div>
                 </div>
@@ -330,7 +330,7 @@
                         </div>
                     </div>
 
-                    <div id="auditLogsTableContainer">
+                    <div id="auditLogsTableContainer" class="table-container">
                         <p class="no-data">Cargando registros de auditoría...</p>
                     </div>
 
@@ -342,11 +342,69 @@
                 </div>
             </div>
 
-            <!-- Configuración de Entrega (WhatsApp) -->
+            <!-- Configuración de Entrega y Control de Carga -->
             <div id="configuracion" class="content-section">
+                <div class="card feature-toggles-card">
+                    <h3>Control de Carga de Datos</h3>
+                    <p class="card-subtitle">Activá o pausá operaciones públicas en tiempo real. Los administradores con sesión iniciada pueden seguir cargando y editando aunque el módulo esté pausado.</p>
+
+                    <div class="feature-toggles-list">
+                        <label class="feature-toggle-row" for="toggleVentasHabilitadas">
+                            <div class="feature-toggle-info">
+                                <div class="feature-toggle-title-row">
+                                    <span class="feature-toggle-title">Nuevas ventas</span>
+                                    <span id="badgeVentasHabilitadas" class="toggle-status-badge is-active">Activa</span>
+                                </div>
+                                <small class="form-hint">Permite registrar pedidos desde la pantalla Nueva Venta.</small>
+                            </div>
+                            <span class="m3-switch">
+                                <input type="checkbox" id="toggleVentasHabilitadas" checked>
+                                <span class="m3-switch-track" aria-hidden="true"><span class="m3-switch-thumb"></span></span>
+                            </span>
+                        </label>
+
+                        <label class="feature-toggle-row" for="toggleEdicionVentas">
+                            <div class="feature-toggle-info">
+                                <div class="feature-toggle-title-row">
+                                    <span class="feature-toggle-title">Edición de ventas y entregas</span>
+                                    <span id="badgeEdicionVentas" class="toggle-status-badge is-active">Activa</span>
+                                </div>
+                                <small class="form-hint">Permite editar pedidos, cobrar y marcar entregas en Mis Ventas y Entregas.</small>
+                            </div>
+                            <span class="m3-switch">
+                                <input type="checkbox" id="toggleEdicionVentas" checked>
+                                <span class="m3-switch-track" aria-hidden="true"><span class="m3-switch-thumb"></span></span>
+                            </span>
+                        </label>
+
+                        <label class="feature-toggle-row" for="toggleDonacionesHabilitadas">
+                            <div class="feature-toggle-info">
+                                <div class="feature-toggle-title-row">
+                                    <span class="feature-toggle-title">Nuevas donaciones</span>
+                                    <span id="badgeDonacionesHabilitadas" class="toggle-status-badge is-active">Activa</span>
+                                </div>
+                                <small class="form-hint">Permite registrar donaciones desde la pantalla Nueva Donación.</small>
+                            </div>
+                            <span class="m3-switch">
+                                <input type="checkbox" id="toggleDonacionesHabilitadas" checked>
+                                <span class="m3-switch-track" aria-hidden="true"><span class="m3-switch-thumb"></span></span>
+                            </span>
+                        </label>
+                    </div>
+
+                    <form id="closureMessageForm" class="closure-message-form">
+                        <div class="form-group">
+                            <label for="configMensajeCierre">Mensaje personalizado de cierre (opcional)</label>
+                            <input type="text" id="configMensajeCierre" maxlength="250" placeholder="Ej: La carga de pedidos ya cerró. ¡Gracias por participar!">
+                            <small class="form-hint">Se muestra en el aviso de cierre cuando alguno de los controles está pausado (máx. 250 caracteres).</small>
+                        </div>
+                        <button type="submit" class="btn-submit">Guardar Mensaje de Cierre</button>
+                    </form>
+                </div>
+
                 <div class="card">
                     <h3>Configuración de Entrega y Mensajes de WhatsApp</h3>
-                    <p style="margin-bottom: 16px; color: #666;">Esta fecha y lugar se comparten automáticamente con todos los vendedores para los mensajes de confirmación por WhatsApp.</p>
+                    <p class="card-subtitle">Esta fecha y lugar se comparten automáticamente con todos los vendedores para los mensajes de confirmación por WhatsApp.</p>
                     <form id="eventConfigForm">
                         <div class="form-row">
                             <div class="form-group">
@@ -368,11 +426,11 @@
                     <h3>Vista previa de mensajes de WhatsApp (estado Sin Pagar)</h3>
                     <div class="form-group">
                         <label>Retiro en la parroquia:</label>
-                        <p id="previewConfigRetiro" style="white-space: pre-line; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 12px; border-radius: 8px; color: #064e3b;"></p>
+                        <p id="previewConfigRetiro" class="whatsapp-preview-box"></p>
                     </div>
                     <div class="form-group">
                         <label>Envío a domicilio / con un joven:</label>
-                        <p id="previewConfigDelivery" style="white-space: pre-line; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 12px; border-radius: 8px; color: #064e3b;"></p>
+                        <p id="previewConfigDelivery" class="whatsapp-preview-box"></p>
                     </div>
                 </div>
             </div>

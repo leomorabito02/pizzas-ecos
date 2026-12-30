@@ -82,10 +82,14 @@ type Vendedor struct {
 	Nombre string `json:"nombre"`
 }
 
-// EventConfig represents shared event settings managed by admins (delivery date & pickup location).
+// EventConfig represents shared event settings and operational feature toggles managed by admins.
 type EventConfig struct {
-	FechaEntrega string `json:"fecha_entrega"`
-	LugarRetiro  string `json:"lugar_retiro"`
+	FechaEntrega            string `json:"fecha_entrega"`
+	LugarRetiro             string `json:"lugar_retiro"`
+	VentasHabilitadas       bool   `json:"ventas_habilitadas"`
+	EdicionVentasHabilitada bool   `json:"edicion_ventas_habilitada"`
+	DonacionesHabilitadas   bool   `json:"donaciones_habilitadas"`
+	MensajeCierre           string `json:"mensaje_cierre"`
 }
 
 // Donacion represents a monetary donation without products or vendor association.

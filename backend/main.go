@@ -91,13 +91,13 @@ func main() {
 
 	// Router & Controllers
 	handler := router.New(router.Dependencies{
-		SaleCtrl:          controller.NewSaleController(saleSvc).WithAudit(auditRec),
+		SaleCtrl:          controller.NewSaleController(saleSvc).WithAudit(auditRec).WithConfigGuard(dataSvc, userRepo),
 		ProductCtrl:       controller.NewProductController(productSvc).WithAudit(auditRec),
 		VendorCtrl:        controller.NewVendorController(vendorSvc).WithAudit(auditRec),
 		UserCtrl:          controller.NewUserController(userSvc).WithAudit(auditRec),
 		AuthCtrl:          controller.NewAuthController(authSvc).WithAudit(auditRec).WithActiveChecker(userRepo),
 		DataCtrl:          controller.NewDataController(dataSvc).WithAudit(auditRec).WithDBPinger(db),
-		DonationCtrl:      controller.NewDonationController(donationSvc).WithAudit(auditRec),
+		DonationCtrl:      controller.NewDonationController(donationSvc).WithAudit(auditRec).WithConfigGuard(dataSvc, userRepo),
 		AuditCtrl:         controller.NewAuditController(auditSvc),
 		JWTManager:        jwtManager,
 		ActiveUserChecker: userRepo,

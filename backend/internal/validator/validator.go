@@ -403,7 +403,7 @@ func SanitizeAndValidateUpdateUser(req *domain.UpdateUserRequest) *Result {
 	return res
 }
 
-// SanitizeAndValidateEventConfig normalizes and validates event delivery date and pickup location.
+// SanitizeAndValidateEventConfig normalizes and validates event settings and operational toggles.
 func SanitizeAndValidateEventConfig(req *domain.UpdateEventConfigRequest) *Result {
 	res := &Result{}
 	if req == nil {
@@ -411,14 +411,26 @@ func SanitizeAndValidateEventConfig(req *domain.UpdateEventConfigRequest) *Resul
 		return res
 	}
 
-	req.FechaEntrega = sanitizer.Text(req.FechaEntrega)
-	req.LugarRetiro = sanitizer.Text(req.LugarRetiro)
-
-	if len([]rune(req.FechaEntrega)) > 100 {
-		res.Add("fecha_entrega", "fecha de entrega demasiado larga (máximo 100 caracteres)")
+	if req.FechaEntrega != nil {
+		cleaned := sanitizer.Text(*req.FechaEntrega)
+		*req.FechaEntrega = cleaned
+		if len([]rune(cleaned)) > 100 {
+			res.Add("fecha_entrega", "fecha de entrega demasiado larga (máximo 100 caracteres)")
+		}
 	}
-	if len([]rune(req.LugarRetiro)) > 200 {
-		res.Add("lugar_retiro", "lugar de retiro demasiado largo (máximo 200 caracteres)")
+	if req.LugarRetiro != nil {
+		cleaned := sanitizer.Text(*req.LugarRetiro)
+		*req.LugarRetiro = cleaned
+		if len([]rune(cleaned)) > 200 {
+			res.Add("lugar_retiro", "lugar de retiro demasiado largo (máximo 200 caracteres)")
+		}
+	}
+	if req.MensajeCierre != nil {
+		cleaned := sanitizer.Text(*req.MensajeCierre)
+		*req.MensajeCierre = cleaned
+		if len([]rune(cleaned)) > 250 {
+			res.Add("mensaje_cierre", "mensaje de cierre demasiado largo (máximo 250 caracteres)")
+		}
 	}
 
 	return res

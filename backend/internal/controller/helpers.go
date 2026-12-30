@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io"
@@ -14,6 +16,48 @@ import (
 	"pizzas-ecos/internal/service"
 	"pizzas-ecos/internal/validator"
 )
+
+// ConfigReader provides read access to event configuration and operational feature toggles.
+type ConfigReader interface {
+	GetEventConfig(ctx context.Context) (domain.EventConfig, error)
+}
+
+// isAdminBypass returns true when the request carries a valid, active admin/superadmin session
+// (with double-submit CSRF verification when authenticated via cookie).
+func isAdminBypass(r *http.Request, checker middleware.ActiveUserChecker) bool {
+	claims, ok := middleware.AuthUserFromContext(r.Context())
+	if !ok {
+		return false
+	}
+	role := strings.ToLower(strings.TrimSpace(claims.Rol))
+	if role != "admin" && role != "superadmin" {
+		return false
+	}
+	// When authenticated via cookie (no Authorization Bearer header), verify CSRF token to prevent CSRF bypass.
+	if strings.TrimSpace(r.Header.Get("Authorization")) == "" {
+		csrfCookie, err := r.Cookie(middleware.CSRFCookieName)
+		csrfHeader := strings.TrimSpace(r.Header.Get(middleware.CSRFHeaderName))
+		if err != nil || csrfCookie.Value == "" || csrfHeader == "" ||
+			subtle.ConstantTimeCompare([]byte(csrfCookie.Value), []byte(csrfHeader)) != 1 {
+			return false
+		}
+	}
+	if checker != nil && claims.UserID > 0 {
+		active, err := checker.IsActive(r.Context(), claims.UserID)
+		if err != nil || !active {
+			return false
+		}
+	}
+	return true
+}
+
+// resolveClosureMessage returns the admin-configured closure message or a sensible default.
+func resolveClosureMessage(configured, fallback string) string {
+	if msg := strings.TrimSpace(configured); msg != "" {
+		return msg
+	}
+	return fallback
+}
 
 // AuditRecorder bridges HTTP request metadata with AuditService for consistent audit entries.
 type AuditRecorder struct {

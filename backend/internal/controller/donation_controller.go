@@ -6,6 +6,7 @@ import (
 
 	"pizzas-ecos/internal/domain"
 	"pizzas-ecos/internal/logger"
+	"pizzas-ecos/internal/middleware"
 	"pizzas-ecos/internal/service"
 	"pizzas-ecos/internal/validator"
 )
@@ -14,6 +15,8 @@ import (
 type DonationController struct {
 	donationService service.DonationService
 	audit           *AuditRecorder
+	configReader    ConfigReader
+	activeChecker   middleware.ActiveUserChecker
 }
 
 // NewDonationController constructs a DonationController.
@@ -27,8 +30,30 @@ func (c *DonationController) WithAudit(audit *AuditRecorder) *DonationController
 	return c
 }
 
+// WithConfigGuard attaches runtime feature-toggle enforcement with active-admin bypass.
+func (c *DonationController) WithConfigGuard(reader ConfigReader, checker middleware.ActiveUserChecker) *DonationController {
+	c.configReader = reader
+	c.activeChecker = checker
+	return c
+}
+
 // Create handles POST /api/v1/donaciones.
 func (c *DonationController) Create(w http.ResponseWriter, r *http.Request) {
+	if c.configReader != nil && !isAdminBypass(r, c.activeChecker) {
+		cfg, err := c.configReader.GetEventConfig(r.Context())
+		if err != nil {
+			logger.Error("Feature toggle config check failed", "CONFIG_CHECK_ERROR", map[string]interface{}{"toggle": "donaciones", "error": err.Error()})
+		} else if !cfg.DonacionesHabilitadas {
+			msg := resolveClosureMessage(cfg.MensajeCierre, "La carga de donaciones se encuentra temporalmente deshabilitada")
+			c.audit.Record(r, "DONATION_CREATE", "donacion", "", map[string]interface{}{
+				"reason": "feature_toggle_disabled",
+				"toggle": "donaciones",
+			}, "blocked")
+			domain.WriteError(w, domain.APIErrForbidden, msg)
+			return
+		}
+	}
+
 	var req domain.CreateDonationRequest
 	if !decodeJSONStrict(w, r, &req) {
 		return

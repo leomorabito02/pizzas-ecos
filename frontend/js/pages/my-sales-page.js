@@ -1,4 +1,5 @@
 import { createAppContainer } from '../core/container.js';
+import { AuthService } from '../core/auth-service.js';
 import {
     clearChildren,
     debounce,
@@ -7,7 +8,8 @@ import {
     formatEstado,
     icon,
     parseArgentinoFloat,
-    preventActiveNavReload
+    preventActiveNavReload,
+    renderClosureBanner
 } from '../core/dom.js';
 import { showToast } from '../ui/feedback.js';
 import { createSaleEditModal } from '../ui/sale-edit-modal.js';
@@ -26,7 +28,9 @@ export function initMySalesPage(container = createAppContainer()) {
         dashboard: null,
         currentPage: 1,
         currentLimit: storage.getPreference(PREF_MY_LIMIT, 10) || 10,
-        abortController: null
+        abortController: null,
+        editingDisabled: false,
+        closureMessage: 'La edición de ventas y entregas se encuentra temporalmente deshabilitada.'
     };
 
     const vendorBarMount = document.getElementById('activeVendorBarMount');
@@ -167,6 +171,7 @@ export function initMySalesPage(container = createAppContainer()) {
                                 el('button', {
                                     type: 'button',
                                     className: 'btn-editar',
+                                    disabled: state.editingDisabled,
                                     dataset: { editSaleId: d.venta_id },
                                     text: 'Editar'
                                 })
@@ -238,6 +243,7 @@ export function initMySalesPage(container = createAppContainer()) {
                         el('button', {
                             type: 'button',
                             className: 'btn-editar',
+                            disabled: state.editingDisabled,
                             dataset: { editSaleId: v.id },
                             text: 'Editar'
                         })
@@ -263,7 +269,36 @@ export function initMySalesPage(container = createAppContainer()) {
         }
     }
 
+    function applyEditingAvailability(cfg = {}, user = null) {
+        const enabled = cfg.edicion_ventas_habilitada !== false;
+        const isAdmin = Boolean(user && AuthService.isAdminRole(user.rol));
+        const customMsg = (cfg.mensaje_cierre || '').trim();
+        state.closureMessage = customMsg || 'La edición de ventas y entregas se encuentra temporalmente deshabilitada.';
+        state.editingDisabled = !enabled && !isAdmin;
+
+        const anchor = vendorBarMount || document.querySelector('.my-sales-section');
+        if (!enabled) {
+            renderClosureBanner(anchor, {
+                visible: true,
+                position: vendorBarMount ? 'after' : 'before',
+                isAdminBypass: isAdmin,
+                title: isAdmin
+                    ? 'Edición de ventas pausada para vendedores'
+                    : 'Edición de ventas temporalmente pausada',
+                message: isAdmin
+                    ? 'Podés seguir editando ventas porque tenés una sesión de administrador activa.'
+                    : state.closureMessage
+            });
+        } else {
+            renderClosureBanner(anchor, { visible: false });
+        }
+    }
+
     async function openEditForSaleId(saleId) {
+        if (state.editingDisabled) {
+            showToast(state.closureMessage, 'warning');
+            return;
+        }
         let venta = (state.dashboard?.ventas || []).find((v) => v.id === saleId);
         if (!venta) {
             try {
@@ -392,12 +427,15 @@ export function initMySalesPage(container = createAppContainer()) {
     async function bootstrap() {
         renderTableRowsSkeletons(tbody, 5, 9);
         try {
-            const [vendorsResp, productsResp] = await Promise.all([
+            const [vendorsResp, productsResp, configResp, currentUser] = await Promise.all([
                 api.vendors.list(),
-                api.products.list()
+                api.products.list(),
+                api.data.getConfig({ bypassCache: true }).catch(() => null),
+                footerBadge ? auth.syncFooterStatus(footerBadge) : auth.fetchCurrentUser()
             ]);
             state.vendedoresCatalog = Array.isArray(vendorsResp) ? vendorsResp : (vendorsResp?.data || []);
             state.productosCatalog = Array.isArray(productsResp) ? productsResp : (productsResp?.data || []);
+            applyEditingAvailability(configResp?.data || configResp || {}, currentUser);
 
             state.activeVendor = vendorSession.resolveAgainstCatalog(state.vendedoresCatalog);
             if (!state.activeVendor && state.vendedoresCatalog.length > 0) {
@@ -416,7 +454,6 @@ export function initMySalesPage(container = createAppContainer()) {
     }
 
     preventActiveNavReload();
-    auth.syncFooterStatus(footerBadge);
     bootstrap();
 
     return { state, loadVendorDashboard };

@@ -97,9 +97,13 @@ func TestClampPagination(t *testing.T) {
 
 func TestSanitizeAndValidateEventConfig(t *testing.T) {
 	// Arrange
+	fecha := " 2026-07-18 "
+	lugar := " <b>Parroquia San Juan</b> "
+	msg := "  <em>La carga cerró</em>  "
 	req := &domain.UpdateEventConfigRequest{
-		FechaEntrega: " 2026-07-18 ",
-		LugarRetiro:  " <b>Parroquia San Juan</b> ",
+		FechaEntrega:  &fecha,
+		LugarRetiro:   &lugar,
+		MensajeCierre: &msg,
 	}
 
 	// Act
@@ -109,8 +113,27 @@ func TestSanitizeAndValidateEventConfig(t *testing.T) {
 	if !res.IsValid() {
 		t.Fatalf("expected valid config, got %s", res.Message())
 	}
-	if req.FechaEntrega != "2026-07-18" || req.LugarRetiro != "Parroquia San Juan" {
-		t.Errorf("unexpected sanitized config: %+v", req)
+	if *req.FechaEntrega != "2026-07-18" || *req.LugarRetiro != "Parroquia San Juan" || *req.MensajeCierre != "La carga cerró" {
+		t.Errorf("unexpected sanitized config: fecha=%q lugar=%q msg=%q", *req.FechaEntrega, *req.LugarRetiro, *req.MensajeCierre)
+	}
+
+	// Arrange: MensajeCierre exceeding 250 characters must fail
+	longMsg := string(make([]byte, 251))
+	for i := range longMsg {
+		_ = i
+	}
+	tooLong := ""
+	for i := 0; i < 251; i++ {
+		tooLong += "a"
+	}
+	invalidReq := &domain.UpdateEventConfigRequest{MensajeCierre: &tooLong}
+
+	// Act
+	invalidRes := SanitizeAndValidateEventConfig(invalidReq)
+
+	// Assert
+	if invalidRes.IsValid() {
+		t.Fatal("expected validation error when mensaje_cierre exceeds 250 characters")
 	}
 }
 

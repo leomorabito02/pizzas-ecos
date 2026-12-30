@@ -106,14 +106,39 @@ export function initAdminPage(container = createAppContainer()) {
         }
     }
 
+    function syncToggleBadge(badgeId, isEnabled) {
+        const badge = document.getElementById(badgeId);
+        if (!badge) return;
+        badge.textContent = isEnabled ? 'Activa' : 'Pausada';
+        badge.classList.toggle('is-active', isEnabled);
+        badge.classList.toggle('is-paused', !isEnabled);
+    }
+
     async function loadEventConfig() {
         try {
             const resp = await api.data.getConfig({ bypassCache: true });
             const cfg = resp?.data || resp || {};
             const fechaInput = document.getElementById('configFechaEntrega');
             const lugarInput = document.getElementById('configLugarRetiro');
+            const msgInput = document.getElementById('configMensajeCierre');
             if (fechaInput) fechaInput.value = cfg.fecha_entrega || '';
             if (lugarInput) lugarInput.value = cfg.lugar_retiro || '';
+            if (msgInput) msgInput.value = cfg.mensaje_cierre || '';
+
+            const ventasEnabled = cfg.ventas_habilitadas !== false;
+            const edicionEnabled = cfg.edicion_ventas_habilitada !== false;
+            const donacionesEnabled = cfg.donaciones_habilitadas !== false;
+
+            const tVentas = document.getElementById('toggleVentasHabilitadas');
+            const tEdicion = document.getElementById('toggleEdicionVentas');
+            const tDonaciones = document.getElementById('toggleDonacionesHabilitadas');
+            if (tVentas) tVentas.checked = ventasEnabled;
+            if (tEdicion) tEdicion.checked = edicionEnabled;
+            if (tDonaciones) tDonaciones.checked = donacionesEnabled;
+
+            syncToggleBadge('badgeVentasHabilitadas', ventasEnabled);
+            syncToggleBadge('badgeEdicionVentas', edicionEnabled);
+            syncToggleBadge('badgeDonacionesHabilitadas', donacionesEnabled);
             updateConfigPreviews();
         } catch (err) {
             showError(err.message || 'Error cargando configuración');
@@ -264,9 +289,10 @@ export function initAdminPage(container = createAppContainer()) {
                 el('td', { dataset: { label: 'Descripción' }, text: p.descripcion || '-' }),
                 el('td', { dataset: { label: 'Precio' }, text: `$${(p.precio || 0).toFixed(2)}` }),
                 el('td', { dataset: { label: 'Acciones' } }, [
-                    el('button', { type: 'button', className: 'btn-small btn-edit', dataset: { action: 'edit-product', id: p.id }, text: 'Editar' }),
-                    ' ',
-                    el('button', { type: 'button', className: 'btn-small btn-delete', dataset: { action: 'delete-product', id: p.id }, text: 'Eliminar' })
+                    el('div', { className: 'table-actions' }, [
+                        el('button', { type: 'button', className: 'btn-small btn-edit', dataset: { action: 'edit-product', id: p.id }, text: 'Editar' }),
+                        el('button', { type: 'button', className: 'btn-small btn-delete', dataset: { action: 'delete-product', id: p.id }, text: 'Eliminar' })
+                    ])
                 ])
             ])));
 
@@ -330,9 +356,10 @@ export function initAdminPage(container = createAppContainer()) {
             const tbody = el('tbody', {}, vendedores.map((v) => el('tr', {}, [
                 el('td', { dataset: { label: 'Nombre' } }, [el('strong', { text: v.nombre || 'Sin nombre' })]),
                 el('td', { dataset: { label: 'Acciones' } }, [
-                    el('button', { type: 'button', className: 'btn-small btn-edit', dataset: { action: 'edit-vendor', id: v.id, name: v.nombre || '' }, text: 'Editar' }),
-                    ' ',
-                    el('button', { type: 'button', className: 'btn-small btn-delete', dataset: { action: 'delete-vendor', id: v.id }, text: 'Eliminar' })
+                    el('div', { className: 'table-actions' }, [
+                        el('button', { type: 'button', className: 'btn-small btn-edit', dataset: { action: 'edit-vendor', id: v.id, name: v.nombre || '' }, text: 'Editar' }),
+                        el('button', { type: 'button', className: 'btn-small btn-delete', dataset: { action: 'delete-vendor', id: v.id }, text: 'Eliminar' })
+                    ])
                 ])
             ])));
 
@@ -381,16 +408,18 @@ export function initAdminPage(container = createAppContainer()) {
                     el('td', { dataset: { label: 'ID' }, text: `#${d.id}` }),
                     el('td', { dataset: { label: 'Donante' } }, [el('strong', { text: d.nombre || 'Anónimo' })]),
                     el('td', { dataset: { label: 'Teléfono' }, text: d.telefono ? String(d.telefono) : '-' }),
-                    el('td', { dataset: { label: 'Monto' }, text: `$${monto.toFixed(2)}` }),
+                    el('td', { dataset: { label: 'Monto' }, className: 'donation-amount-cell', text: `$${monto.toFixed(2)}` }),
                     el('td', { dataset: { label: 'Pago' }, text: pago }),
                     el('td', { dataset: { label: 'Fecha' }, text: fecha }),
                     el('td', { dataset: { label: 'Acciones' } }, [
-                        el('button', { type: 'button', className: 'btn-small btn-delete', dataset: { action: 'delete-donation', id: d.id }, text: 'Eliminar' })
+                        el('div', { className: 'table-actions' }, [
+                            el('button', { type: 'button', className: 'btn-small btn-delete', dataset: { action: 'delete-donation', id: d.id }, text: 'Eliminar' })
+                        ])
                     ])
                 ]);
             }));
 
-            containerEl.appendChild(el('table', { className: 'admin-table' }, [
+            containerEl.appendChild(el('table', { className: 'admin-table donations-table' }, [
                 el('thead', {}, [el('tr', {}, ['ID', 'Donante', 'Teléfono', 'Monto', 'Pago', 'Fecha', 'Acciones'].map((h) => el('th', { text: h })))]),
                 tbody
             ]));
@@ -452,22 +481,22 @@ export function initAdminPage(container = createAppContainer()) {
                 ];
                 if (!isSelf) {
                     actions.push(
-                        ' ',
                         el('button', {
                             type: 'button',
                             className: `btn-small btn-toggle-status ${isActive ? 'is-active' : 'is-inactive'}`,
                             dataset: { action: 'toggle-user-status', id: u.id, active: String(!isActive) },
                             text: isActive ? 'Desactivar' : 'Activar'
                         }),
-                        ' ',
                         el('button', { type: 'button', className: 'btn-small btn-delete', dataset: { action: 'delete-user', id: u.id }, text: 'Eliminar' })
                     );
                 }
 
                 return el('tr', { className: isActive ? '' : 'user-row-inactive' }, [
                     el('td', { dataset: { label: 'Usuario' } }, [
-                        el('strong', { text: u.username }),
-                        isSelf ? el('span', { className: 'self-tag', text: ' (Vos)' }) : ''
+                        el('span', {}, [
+                            el('strong', { text: u.username }),
+                            isSelf ? el('span', { className: 'self-tag', text: ' (Vos)' }) : ''
+                        ])
                     ]),
                     el('td', { dataset: { label: 'Rol' } }, [
                         el('span', {
@@ -482,11 +511,11 @@ export function initAdminPage(container = createAppContainer()) {
                         })
                     ]),
                     el('td', { dataset: { label: 'Último ingreso' }, text: formatDateTime(u.last_login_at) }),
-                    el('td', { dataset: { label: 'Acciones' } }, actions)
+                    el('td', { dataset: { label: 'Acciones' } }, [el('div', { className: 'table-actions' }, actions)])
                 ]);
             }));
 
-            containerEl.appendChild(el('table', { className: 'admin-table' }, [
+            containerEl.appendChild(el('table', { className: 'admin-table users-table' }, [
                 el('thead', {}, [el('tr', {}, ['Usuario', 'Rol', 'Estado', 'Último ingreso', 'Acciones'].map((h) => el('th', { text: h })))]),
                 tbody
             ]));
@@ -569,12 +598,62 @@ export function initAdminPage(container = createAppContainer()) {
         return 'info';
     }
 
-    function formatAuditDetails(detalles) {
-        if (!detalles || typeof detalles !== 'object') return '-';
-        const parts = Object.entries(detalles)
-            .filter(([, val]) => val !== undefined && val !== null && val !== '')
-            .map(([k, val]) => `${k}: ${typeof val === 'object' ? JSON.stringify(val) : String(val)}`);
-        return parts.length > 0 ? parts.join(' · ') : '-';
+    const AUDIT_DETAIL_KEY_LABELS = {
+        estado: 'Estado',
+        payment_method: 'Pago',
+        tipo_entrega: 'Entrega',
+        items_count: 'Ítems',
+        vendedor: 'Vendedor',
+        vendedor_id: 'Vendedor ID',
+        monto: 'Monto',
+        con_nombre: 'Con nombre',
+        reason: 'Motivo',
+        toggle: 'Módulo',
+        activo: 'Activo',
+        rol: 'Rol',
+        username: 'Usuario',
+        fecha_entrega: 'Fecha entrega',
+        lugar_retiro: 'Lugar retiro',
+        ventas_habilitadas: 'Ventas',
+        edicion_ventas_habilitada: 'Edición',
+        donaciones_habilitadas: 'Donaciones',
+        mensaje_cierre: 'Mensaje cierre'
+    };
+
+    function formatAuditDetailValue(val) {
+        if (val === true) return 'Sí';
+        if (val === false) return 'No';
+        if (typeof val === 'object') return JSON.stringify(val);
+        return String(val);
+    }
+
+    function renderAuditDetails(detalles) {
+        if (!detalles || typeof detalles !== 'object') {
+            return el('span', { className: 'audit-detail-empty', text: '-' });
+        }
+        const entries = Object.entries(detalles)
+            .filter(([, val]) => val !== undefined && val !== null && val !== '');
+        if (entries.length === 0) {
+            return el('span', { className: 'audit-detail-empty', text: '-' });
+        }
+        return el('div', { className: 'audit-details-list' }, entries.map(([k, val]) => {
+            const label = AUDIT_DETAIL_KEY_LABELS[k] || k;
+            return el('span', { className: 'audit-detail-chip' }, [
+                el('span', { className: 'audit-detail-key', text: `${label}:` }),
+                ' ',
+                formatAuditDetailValue(val)
+            ]);
+        }));
+    }
+
+    function getAuditResultBadge(resultado) {
+        if (resultado === 'error') {
+            return { className: 'status-badge status-inactive', text: 'Error' };
+        }
+        if (resultado === 'blocked') {
+            return { className: 'status-badge audit-warning', text: 'Bloqueado' };
+        }
+        return { className: 'status-badge status-active', text: 'OK' };
     }
 
     function updateAuditPaginationUI() {
@@ -613,11 +692,14 @@ export function initAdminPage(container = createAppContainer()) {
             const tbody = el('tbody', {}, logs.map((l) => {
                 const entityLabel = l.entidad_id ? `${l.entidad} #${l.entidad_id}` : (l.entidad || '-');
                 const variant = getAuditActionVariant(l.accion);
+                const resultBadge = getAuditResultBadge(l.resultado);
                 return el('tr', {}, [
-                    el('td', { dataset: { label: 'Fecha' }, text: formatDateTime(l.created_at) }),
+                    el('td', { dataset: { label: 'Fecha' }, className: 'audit-col-date', text: formatDateTime(l.created_at) }),
                     el('td', { dataset: { label: 'Usuario' } }, [
-                        el('strong', { text: l.username || 'publico' }),
-                        l.rol ? el('div', { className: 'audit-role-sub', text: l.rol }) : ''
+                        el('div', {}, [
+                            el('strong', { text: l.username || 'publico' }),
+                            l.rol ? el('div', { className: 'audit-role-sub', text: l.rol }) : ''
+                        ])
                     ]),
                     el('td', { dataset: { label: 'Acción' } }, [
                         el('span', {
@@ -625,19 +707,19 @@ export function initAdminPage(container = createAppContainer()) {
                             text: AUDIT_ACTION_LABELS[l.accion] || l.accion
                         })
                     ]),
-                    el('td', { dataset: { label: 'Entidad' }, text: entityLabel }),
-                    el('td', { dataset: { label: 'Detalle' }, className: 'audit-details-cell', text: formatAuditDetails(l.detalles) }),
-                    el('td', { dataset: { label: 'IP' }, text: l.ip || '-' }),
+                    el('td', { dataset: { label: 'Entidad' }, className: 'audit-col-entity', text: entityLabel }),
+                    el('td', { dataset: { label: 'Detalle' }, className: 'audit-details-cell' }, [renderAuditDetails(l.detalles)]),
+                    el('td', { dataset: { label: 'IP' }, className: 'audit-col-ip', text: l.ip || '-' }),
                     el('td', { dataset: { label: 'Resultado' } }, [
                         el('span', {
-                            className: `status-badge ${l.resultado === 'error' ? 'status-inactive' : 'status-active'}`,
-                            text: l.resultado || 'ok'
+                            className: resultBadge.className,
+                            text: resultBadge.text
                         })
                     ])
                 ]);
             }));
 
-            containerEl.appendChild(el('table', { className: 'admin-table' }, [
+            containerEl.appendChild(el('table', { className: 'admin-table audit-table' }, [
                 el('thead', {}, [el('tr', {}, ['Fecha', 'Usuario', 'Acción', 'Entidad', 'Detalle', 'IP', 'Resultado'].map((h) => el('th', { text: h })))]),
                 tbody
             ]));
@@ -911,6 +993,41 @@ export function initAdminPage(container = createAppContainer()) {
             if ((state.auditLogs || []).length === state.auditLimit) {
                 state.auditPage++;
                 loadAuditLogs();
+            }
+        });
+
+        const toggleBindings = [
+            { inputId: 'toggleVentasHabilitadas', badgeId: 'badgeVentasHabilitadas', field: 'ventas_habilitadas', label: 'Carga de nuevas ventas' },
+            { inputId: 'toggleEdicionVentas', badgeId: 'badgeEdicionVentas', field: 'edicion_ventas_habilitada', label: 'Edición de ventas y entregas' },
+            { inputId: 'toggleDonacionesHabilitadas', badgeId: 'badgeDonacionesHabilitadas', field: 'donaciones_habilitadas', label: 'Carga de donaciones' }
+        ];
+        toggleBindings.forEach(({ inputId, badgeId, field, label }) => {
+            const input = document.getElementById(inputId);
+            input?.addEventListener('change', async () => {
+                const nextValue = input.checked;
+                input.disabled = true;
+                syncToggleBadge(badgeId, nextValue);
+                try {
+                    await api.data.updateConfig({ [field]: nextValue });
+                    showSuccess(`${label}: ${nextValue ? 'activada' : 'pausada'}`);
+                } catch (err) {
+                    input.checked = !nextValue;
+                    syncToggleBadge(badgeId, !nextValue);
+                    showError(err.message || 'Error actualizando el control de carga');
+                } finally {
+                    input.disabled = false;
+                }
+            });
+        });
+
+        document.getElementById('closureMessageForm')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const mensaje_cierre = (document.getElementById('configMensajeCierre')?.value || '').trim();
+            try {
+                await api.data.updateConfig({ mensaje_cierre });
+                showSuccess('Mensaje de cierre guardado exitosamente');
+            } catch (err) {
+                showError(err.message || 'Error guardando el mensaje de cierre');
             }
         });
 

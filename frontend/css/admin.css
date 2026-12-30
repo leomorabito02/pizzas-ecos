@@ -268,8 +268,9 @@ html, body {
     color: var(--md-sys-color-on-error-container);
 }
 
-.logout-btn:hover {
-    background-color: HSL(0, 85%, 88%);
+.logout-btn:hover,
+.logout-btn:active {
+    filter: brightness(0.92);
 }
 
 .btn-submit {
@@ -277,8 +278,20 @@ html, body {
     color: var(--md-sys-color-on-primary);
 }
 
-.btn-submit:hover {
-    background-color: HSL(203, 86%, 15%);
+.btn-submit:hover,
+.btn-submit:active,
+.btn-submit:focus-visible {
+    background-color: var(--md-sys-color-primary);
+    color: var(--md-sys-color-on-primary);
+    filter: brightness(0.9);
+}
+
+:root[data-theme="dark"] .btn-submit:hover,
+:root[data-theme="dark"] .btn-submit:active,
+:root[data-theme="dark"] .btn-submit:focus-visible {
+    background-color: #7dd3fc;
+    color: #082f49;
+    filter: none;
 }
 
 .btn-danger {
@@ -286,8 +299,9 @@ html, body {
     color: var(--md-sys-color-on-error);
 }
 
-.btn-danger:hover {
-    background-color: HSL(0, 75%, 35%);
+.btn-danger:hover,
+.btn-danger:active {
+    filter: brightness(0.9);
 }
 
 .btn-cancel {
@@ -296,8 +310,11 @@ html, body {
     border: 1px solid var(--md-sys-color-outline);
 }
 
-.btn-cancel:hover {
-    background-color: HSL(12, 8%, 90%);
+.btn-cancel:hover,
+.btn-cancel:active {
+    background-color: var(--md-sys-color-surface-variant);
+    color: var(--md-sys-color-on-surface);
+    border-color: var(--md-sys-color-primary);
 }
 
 .btn-delete-confirm {
@@ -416,15 +433,41 @@ tr.cancelada {
 }
 
 /* Small Action Buttons */
+.table-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
 .btn-small {
-    padding: 6px 12px;
+    padding: 7px 14px;
     border-radius: 100px;
     font-size: 12px;
-    font-weight: 500;
+    font-weight: 600;
     cursor: pointer;
     border: none;
-    transition: all 0.2s;
-    margin-right: 4px;
+    transition: filter 0.15s ease, transform 0.15s ease, background-color 0.15s ease;
+    background-color: var(--md-sys-color-surface-variant);
+    color: var(--md-sys-color-on-surface);
+    white-space: nowrap;
+}
+
+.btn-small:hover,
+.btn-small:active {
+    filter: brightness(0.92);
+}
+
+:root[data-theme="dark"] .btn-small:hover,
+:root[data-theme="dark"] .btn-small:active {
+    filter: brightness(1.15);
+}
+
+.btn-add-component {
+    margin-top: 10px;
+    background-color: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
+    border: 1px solid var(--md-sys-color-outline);
 }
 
 .btn-edit {
@@ -432,17 +475,61 @@ tr.cancelada {
     color: var(--md-sys-color-on-primary-container);
 }
 
-.btn-edit:hover {
-    background-color: HSL(12, 90%, 85%);
-}
-
 .btn-delete {
     background-color: var(--md-sys-color-error-container);
     color: var(--md-sys-color-on-error-container);
 }
 
-.btn-delete:hover {
-    background-color: HSL(0, 85%, 88%);
+/* Combo components container & WhatsApp preview (Light + Dark mode) */
+.combo-components-box {
+    background-color: var(--md-sys-color-surface-variant);
+    border: 1px solid var(--md-sys-color-outline-variant);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+}
+
+.combo-components-box.hidden {
+    display: none;
+}
+
+.combo-components-box h4 {
+    margin: 0 0 12px 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--md-sys-color-on-surface);
+}
+
+.danger-zone-desc {
+    margin-bottom: 15px;
+    color: var(--md-sys-color-on-error-container);
+    font-size: 14px;
+    line-height: 1.45;
+    opacity: 0.9;
+}
+
+.card-subtitle {
+    margin-bottom: 16px;
+    font-size: 14px;
+    color: var(--md-sys-color-on-surface-variant);
+    line-height: 1.45;
+}
+
+.whatsapp-preview-box {
+    white-space: pre-line;
+    background-color: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    padding: 12px 14px;
+    border-radius: 10px;
+    color: #064e3b;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+:root[data-theme="dark"] .whatsapp-preview-box {
+    background-color: rgba(16, 185, 129, 0.12);
+    border-color: rgba(52, 211, 153, 0.35);
+    color: #a7f3d0;
 }
 
 /* Form layouts */
@@ -985,6 +1072,21 @@ tr.cancelada {
     color: #334155;
 }
 
+.audit-warning {
+    background-color: #fef3c7;
+    color: #92400e;
+}
+
+:root[data-theme="dark"] .audit-neutral {
+    background-color: #334155;
+    color: #e2e8f0;
+}
+
+:root[data-theme="dark"] .audit-warning {
+    background-color: rgba(245, 158, 11, 0.22);
+    color: #fcd34d;
+}
+
 .btn-toggle-status.is-active {
     background-color: #fef3c7;
     color: #92400e;
@@ -1011,13 +1113,163 @@ tr.cancelada {
 .audit-role-sub {
     font-size: 11px;
     color: var(--md-sys-color-on-surface-variant);
+    margin-top: 2px;
+}
+
+.audit-table th,
+.audit-table td {
+    vertical-align: top;
+}
+
+.audit-col-date {
+    white-space: nowrap;
+    min-width: 132px;
+}
+
+.audit-col-entity {
+    white-space: nowrap;
+    min-width: 96px;
+}
+
+.audit-col-ip {
+    white-space: nowrap;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    color: var(--md-sys-color-on-surface-variant);
 }
 
 .audit-details-cell {
-    max-width: 280px;
-    font-size: 12px;
-    color: var(--md-sys-color-on-surface-variant);
+    min-width: 240px;
+    max-width: 360px;
+}
+
+.audit-details-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.audit-detail-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    line-height: 1.35;
+    background-color: var(--md-sys-color-surface-variant);
+    border: 1px solid var(--md-sys-color-outline-variant);
+    color: var(--md-sys-color-on-surface);
     word-break: break-word;
+}
+
+.audit-detail-key {
+    font-weight: 600;
+    color: var(--md-sys-color-on-surface-variant);
+}
+
+.audit-detail-empty {
+    color: var(--md-sys-color-on-surface-variant);
+    font-size: 12px;
+}
+
+.donations-table th,
+.donations-table td {
+    white-space: nowrap;
+}
+
+.donation-amount-cell {
+    font-weight: 700;
+    color: var(--md-sys-color-primary);
+}
+
+/* Responsive Material 3 stacked cards for wide Admin tables on mobile */
+@media (max-width: 768px) {
+    .admin-table.donations-table,
+    .admin-table.audit-table,
+    .admin-table.users-table {
+        border-collapse: separate;
+        border-spacing: 0;
+    }
+
+    .admin-table.donations-table thead,
+    .admin-table.audit-table thead,
+    .admin-table.users-table thead {
+        display: none;
+    }
+
+    .admin-table.donations-table tbody,
+    .admin-table.audit-table tbody,
+    .admin-table.users-table tbody {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .admin-table.donations-table tr,
+    .admin-table.audit-table tr,
+    .admin-table.users-table tr {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 14px;
+        border-radius: 14px;
+        border: 1px solid var(--md-sys-color-outline-variant);
+        background-color: var(--md-sys-color-surface-variant);
+    }
+
+    .admin-table.donations-table td,
+    .admin-table.audit-table td,
+    .admin-table.users-table td {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 4px 0;
+        border-bottom: 1px dashed var(--md-sys-color-outline-variant);
+        white-space: normal;
+        min-width: 0;
+        max-width: none;
+        text-align: right;
+    }
+
+    .admin-table.donations-table td:last-child,
+    .admin-table.audit-table td:last-child,
+    .admin-table.users-table td:last-child {
+        border-bottom: none;
+        padding-top: 8px;
+        padding-bottom: 0;
+    }
+
+    .admin-table.donations-table td::before,
+    .admin-table.audit-table td::before,
+    .admin-table.users-table td::before {
+        content: attr(data-label);
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.35px;
+        color: var(--md-sys-color-on-surface-variant);
+        text-align: left;
+        flex-shrink: 0;
+        padding-top: 2px;
+    }
+
+    .admin-table.audit-table td.audit-details-cell {
+        flex-direction: column;
+        align-items: stretch;
+        text-align: left;
+        gap: 6px;
+    }
+
+    .admin-table.audit-table .audit-details-list {
+        justify-content: flex-start;
+    }
+
+    .admin-table.donations-table .table-actions,
+    .admin-table.users-table .table-actions {
+        justify-content: flex-end;
+    }
 }
 
 .audit-pagination {
@@ -1132,4 +1384,149 @@ tr.cancelada {
 
 .nav-more-item .material-symbols-outlined {
     font-size: 22px;
+}
+
+/* ---- Control de Carga de Datos (Material 3 Toggle Switches) ---- */
+.feature-toggles-card .card-subtitle {
+    margin-bottom: 18px;
+    font-size: 14px;
+    color: var(--md-sys-color-on-surface-variant);
+    line-height: 1.45;
+}
+
+.feature-toggles-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.feature-toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    border: 1px solid var(--md-sys-color-outline-variant);
+    background-color: var(--md-sys-color-surface-variant);
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.feature-toggle-row:hover {
+    border-color: var(--md-sys-color-primary);
+}
+
+.feature-toggle-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.feature-toggle-title-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.feature-toggle-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--md-sys-color-on-surface);
+}
+
+.toggle-status-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+}
+
+.toggle-status-badge.is-active {
+    background-color: #dcfce7;
+    color: #166534;
+}
+
+.toggle-status-badge.is-paused {
+    background-color: #fef3c7;
+    color: #92400e;
+}
+
+:root[data-theme="dark"] .toggle-status-badge.is-active {
+    background-color: rgba(34, 197, 94, 0.2);
+    color: #86efac;
+}
+
+:root[data-theme="dark"] .toggle-status-badge.is-paused {
+    background-color: rgba(245, 158, 11, 0.22);
+    color: #fcd34d;
+}
+
+.m3-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.m3-switch input {
+    position: absolute;
+    opacity: 0;
+    width: 52px;
+    height: 32px;
+    margin: 0;
+    cursor: pointer;
+}
+
+.m3-switch-track {
+    width: 52px;
+    height: 32px;
+    border-radius: 999px;
+    background-color: var(--md-sys-color-outline);
+    border: 2px solid var(--md-sys-color-outline);
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.m3-switch-thumb {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background-color: #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    transform: translateX(0);
+    transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.m3-switch input:checked + .m3-switch-track {
+    background-color: var(--md-sys-color-primary);
+    border-color: var(--md-sys-color-primary);
+}
+
+.m3-switch input:checked + .m3-switch-track .m3-switch-thumb {
+    transform: translateX(20px);
+}
+
+.m3-switch input:focus-visible + .m3-switch-track {
+    outline: 2px solid var(--md-sys-color-primary);
+    outline-offset: 2px;
+}
+
+.m3-switch input:disabled + .m3-switch-track {
+    opacity: 0.55;
+    cursor: wait;
+}
+
+.closure-message-form {
+    padding-top: 16px;
+    border-top: 1px solid var(--md-sys-color-outline-variant);
 }

@@ -1,5 +1,6 @@
 import { createAppContainer } from '../core/container.js';
-import { formatCurrency, generateIdempotencyKey, preventActiveNavReload } from '../core/dom.js';
+import { AuthService } from '../core/auth-service.js';
+import { formatCurrency, generateIdempotencyKey, preventActiveNavReload, renderClosureBanner } from '../core/dom.js';
 import { validateDonationInput } from '../core/validators.js';
 import { buildDonationWhatsAppMessage, buildWhatsAppURL, normalizeWhatsAppPhone } from '../core/whatsapp.js';
 import { setButtonLoading, showToast } from '../ui/feedback.js';
@@ -25,6 +26,35 @@ export function initDonationPage(container = createAppContainer()) {
 
     let isSubmitting = false;
     let pendingIdempotencyKey = null;
+    let donationsDisabled = false;
+    let closureMessage = 'La carga de donaciones se encuentra temporalmente deshabilitada.';
+
+    function applyDonationsAvailability(cfg = {}, user = null) {
+        const enabled = cfg.donaciones_habilitadas !== false;
+        const isAdmin = Boolean(user && AuthService.isAdminRole(user.rol));
+        const customMsg = (cfg.mensaje_cierre || '').trim();
+        closureMessage = customMsg || 'La carga de donaciones se encuentra temporalmente deshabilitada.';
+        donationsDisabled = !enabled && !isAdmin;
+
+        if (submitBtn) {
+            submitBtn.disabled = donationsDisabled;
+        }
+
+        if (!enabled) {
+            renderClosureBanner(form, {
+                visible: true,
+                isAdminBypass: isAdmin,
+                title: isAdmin
+                    ? 'Carga de donaciones pausada para el público'
+                    : 'Carga de donaciones temporalmente pausada',
+                message: isAdmin
+                    ? 'Podés seguir registrando donaciones porque tenés una sesión de administrador activa.'
+                    : closureMessage
+            });
+        } else {
+            renderClosureBanner(form, { visible: false });
+        }
+    }
 
     function updateDisplayedTotal() {
         const val = parseFloat(montoInput?.value) || 0;
@@ -70,6 +100,10 @@ export function initDonationPage(container = createAppContainer()) {
     form?.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (isSubmitting) return;
+        if (donationsDisabled) {
+            showToast(closureMessage, 'warning');
+            return;
+        }
 
         const monto = parseFloat(montoInput?.value);
         const paymentMethod = (paymentInput?.value || '').trim();
@@ -110,16 +144,35 @@ export function initDonationPage(container = createAppContainer()) {
             chipsContainer?.querySelectorAll('.chip-btn').forEach((b) => b.classList.remove('selected'));
             updateDisplayedTotal();
         } catch (err) {
+            if (err.status === 403) {
+                applyDonationsAvailability({ donaciones_habilitadas: false, mensaje_cierre: err.message }, null);
+            }
             showToast(err.message || 'Error al guardar la donación', 'error');
         } finally {
             isSubmitting = false;
             setButtonLoading(submitBtn, false);
+            if (submitBtn && donationsDisabled) {
+                submitBtn.disabled = true;
+            }
         }
     });
 
+    async function loadDonationAccess() {
+        try {
+            const [cfgResp, currentUser] = await Promise.all([
+                api.data.getConfig({ bypassCache: true }).catch(() => null),
+                footerBadge ? auth.syncFooterStatus(footerBadge) : auth.fetchCurrentUser()
+            ]);
+            const cfg = cfgResp?.data || cfgResp || {};
+            applyDonationsAvailability(cfg, currentUser);
+        } catch {
+            // Keep default enabled state if config check transiently fails; backend remains source of truth.
+        }
+    }
+
     updateDisplayedTotal();
     preventActiveNavReload();
-    auth.syncFooterStatus(footerBadge);
+    loadDonationAccess();
 }
 
 if (typeof document !== 'undefined' && !window.__ECOS_TEST__) {

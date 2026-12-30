@@ -182,7 +182,11 @@ func (s *dataService) getInitialDataOnce(ctx context.Context) (*domain.DataRespo
 
 func (s *dataService) GetEventConfig(ctx context.Context) (domain.EventConfig, error) {
 	if s.configRepo == nil {
-		return domain.EventConfig{}, nil
+		return domain.EventConfig{
+			VentasHabilitadas:       true,
+			EdicionVentasHabilitada: true,
+			DonacionesHabilitadas:   true,
+		}, nil
 	}
 	if cached, ok := s.cache.GetConfig(); ok {
 		return cached, nil
@@ -196,18 +200,38 @@ func (s *dataService) GetEventConfig(ctx context.Context) (domain.EventConfig, e
 }
 
 func (s *dataService) UpdateEventConfig(ctx context.Context, req *domain.UpdateEventConfigRequest) (domain.EventConfig, error) {
-	cfg := domain.EventConfig{
-		FechaEntrega: req.FechaEntrega,
-		LugarRetiro:  req.LugarRetiro,
+	current, err := s.GetEventConfig(ctx)
+	if err != nil {
+		return domain.EventConfig{}, fmt.Errorf("loading current event config: %w", err)
 	}
-	err := s.txManager.WithTx(ctx, func(txCtx context.Context) error {
-		return s.configRepo.SaveEventConfig(txCtx, cfg)
+
+	if req.FechaEntrega != nil {
+		current.FechaEntrega = *req.FechaEntrega
+	}
+	if req.LugarRetiro != nil {
+		current.LugarRetiro = *req.LugarRetiro
+	}
+	if req.VentasHabilitadas != nil {
+		current.VentasHabilitadas = *req.VentasHabilitadas
+	}
+	if req.EdicionVentasHabilitada != nil {
+		current.EdicionVentasHabilitada = *req.EdicionVentasHabilitada
+	}
+	if req.DonacionesHabilitadas != nil {
+		current.DonacionesHabilitadas = *req.DonacionesHabilitadas
+	}
+	if req.MensajeCierre != nil {
+		current.MensajeCierre = *req.MensajeCierre
+	}
+
+	err = s.txManager.WithTx(ctx, func(txCtx context.Context) error {
+		return s.configRepo.SaveEventConfig(txCtx, current)
 	})
 	if err != nil {
 		return domain.EventConfig{}, fmt.Errorf("saving event config: %w", err)
 	}
-	s.cache.SetConfig(cfg)
-	return cfg, nil
+	s.cache.SetConfig(current)
+	return current, nil
 }
 
 // ClearDatabase removes operational data atomically inside a transaction while preserving users and audit logs.

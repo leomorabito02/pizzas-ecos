@@ -521,3 +521,75 @@ footer.footer-main .footer-bottom {
 :root[data-theme="dark"] #currentAuditPageDisplay {
     color: var(--md-sys-color-on-surface) !important;
 }
+
+/* ==========================================================================
+   Feature Toggle Closure Banners (Public Pause + Admin Bypass Notice)
+   ========================================================================== */
+.feature-closed-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px 16px;
+    margin: 12px 0 18px;
+    border-radius: 14px;
+    border: 1px solid #f59e0b;
+    background-color: #fffbeb;
+    color: #78350f;
+    box-shadow: var(--md-elevation-1);
+}
+
+.feature-closed-banner .material-symbols-outlined {
+    font-size: 24px;
+    color: #d97706;
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+
+.feature-closed-banner-body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.feature-closed-banner-title {
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.feature-closed-banner-text {
+    font-size: 13px;
+    line-height: 1.45;
+    opacity: 0.95;
+}
+
+.feature-closed-banner--admin {
+    border-color: var(--md-sys-color-primary);
+    background-color: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
+}
+
+.feature-closed-banner--admin .material-symbols-outlined {
+    color: var(--md-sys-color-primary);
+}
+
+:root[data-theme="dark"] .feature-closed-banner {
+    border-color: rgba(245, 158, 11, 0.55);
+    background-color: rgba(120, 53, 15, 0.35);
+    color: #fde68a;
+}
+
+:root[data-theme="dark"] .feature-closed-banner .material-symbols-outlined {
+    color: #fbbf24;
+}
+
+:root[data-theme="dark"] .feature-closed-banner--admin {
+    border-color: rgba(56, 189, 248, 0.55);
+    background-color: rgba(12, 74, 110, 0.45);
+    color: #e0f2fe;
+}
+
+:root[data-theme="dark"] .feature-closed-banner--admin .material-symbols-outlined {
+    color: #38bdf8;
+}

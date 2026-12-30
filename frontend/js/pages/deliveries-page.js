@@ -1,4 +1,5 @@
 import { createAppContainer } from '../core/container.js';
+import { AuthService } from '../core/auth-service.js';
 import {
     clearChildren,
     el,
@@ -6,7 +7,8 @@ import {
     formatEstado,
     icon,
     parseArgentinoFloat,
-    preventActiveNavReload
+    preventActiveNavReload,
+    renderClosureBanner
 } from '../core/dom.js';
 import { showToast } from '../ui/feedback.js';
 import { renderVendorCardsSkeletons } from '../ui/skeletons.js';
@@ -29,7 +31,9 @@ export function initDeliveriesPage(container = createAppContainer()) {
         estadoFilter: 'pendientes',
         tipoEntregaFilter: '',
         busySaleIds: new Set(),
-        abortController: null
+        abortController: null,
+        editingDisabled: false,
+        closureMessage: 'La edición de ventas y entregas se encuentra temporalmente deshabilitada.'
     };
 
     const searchInput = document.getElementById('deliverySearchInput');
@@ -113,6 +117,7 @@ export function initDeliveriesPage(container = createAppContainer()) {
 
     function buildActionBar(sale) {
         const isBusy = state.busySaleIds.has(sale.id);
+        const isDisabled = isBusy || state.editingDisabled;
         const estado = sale.estado || 'sin_pagar';
 
         if (estado === 'entregada') {
@@ -124,7 +129,7 @@ export function initDeliveriesPage(container = createAppContainer()) {
                 el('button', {
                     type: 'button',
                     className: 'btn-delivery-undo',
-                    disabled: isBusy,
+                    disabled: isDisabled,
                     dataset: { deliveryAction: 'pagada', saleId: sale.id },
                     text: 'Deshacer'
                 })
@@ -136,7 +141,7 @@ export function initDeliveriesPage(container = createAppContainer()) {
                 el('button', {
                     type: 'button',
                     className: 'btn-delivery-action btn-delivery-deliver',
-                    disabled: isBusy,
+                    disabled: isDisabled,
                     dataset: { deliveryAction: 'entregada', saleId: sale.id }
                 }, [
                     icon('check_circle', { fontSize: '20px' }),
@@ -150,7 +155,7 @@ export function initDeliveriesPage(container = createAppContainer()) {
             el('button', {
                 type: 'button',
                 className: 'btn-delivery-action btn-delivery-pay',
-                disabled: isBusy,
+                disabled: isDisabled,
                 dataset: { deliveryAction: 'pagada', saleId: sale.id }
             }, [
                 icon('payments', { fontSize: '19px' }),
@@ -159,7 +164,7 @@ export function initDeliveriesPage(container = createAppContainer()) {
             el('button', {
                 type: 'button',
                 className: 'btn-delivery-action btn-delivery-deliver',
-                disabled: isBusy,
+                disabled: isDisabled,
                 dataset: { deliveryAction: 'entregada', saleId: sale.id }
             }, [
                 icon('local_shipping', { fontSize: '19px' }),
@@ -243,7 +248,35 @@ export function initDeliveriesPage(container = createAppContainer()) {
         listEl.appendChild(frag);
     }
 
+    function applyEditingAvailability(cfg = {}, user = null) {
+        const enabled = cfg.edicion_ventas_habilitada !== false;
+        const isAdmin = Boolean(user && AuthService.isAdminRole(user.rol));
+        const customMsg = (cfg.mensaje_cierre || '').trim();
+        state.closureMessage = customMsg || 'La edición de ventas y entregas se encuentra temporalmente deshabilitada.';
+        state.editingDisabled = !enabled && !isAdmin;
+
+        const anchor = document.querySelector('.deliveries-toolbar') || listEl;
+        if (!enabled) {
+            renderClosureBanner(anchor, {
+                visible: true,
+                isAdminBypass: isAdmin,
+                title: isAdmin
+                    ? 'Cobros y entregas pausados para vendedores'
+                    : 'Cobros y entregas temporalmente pausados',
+                message: isAdmin
+                    ? 'Podés seguir marcando pagos y entregas porque tenés una sesión de administrador activa.'
+                    : state.closureMessage
+            });
+        } else {
+            renderClosureBanner(anchor, { visible: false });
+        }
+    }
+
     async function handleQuickStatusUpdate(saleId, nextEstado) {
+        if (state.editingDisabled) {
+            showToast(state.closureMessage, 'warning');
+            return;
+        }
         const sale = state.allSales.find((v) => v.id === saleId);
         if (!sale || state.busySaleIds.has(saleId)) return;
 
@@ -269,6 +302,9 @@ export function initDeliveriesPage(container = createAppContainer()) {
             if (err.status === 409) {
                 showToast(`El pedido #${saleId} fue modificado por otra persona. Actualizando lista...`, 'warning');
                 await loadDeliveries({ bypassCache: true });
+            } else if (err.status === 403) {
+                applyEditingAvailability({ edicion_ventas_habilitada: false, mensaje_cierre: err.message }, null);
+                showToast(err.message || state.closureMessage, 'warning');
             } else {
                 showToast(`Error al actualizar pedido #${saleId}: ${err.message}`, 'error');
             }
@@ -286,13 +322,16 @@ export function initDeliveriesPage(container = createAppContainer()) {
         renderVendorCardsSkeletons(listEl, 4);
 
         try {
-            const [prodResp, delivResp] = await Promise.all([
+            const [prodResp, delivResp, cfgResp, currentUser] = await Promise.all([
                 api.products.list({ bypassCache, signal }),
-                api.sales.listDeliveries({ bypassCache, signal })
+                api.sales.listDeliveries({ bypassCache, signal }),
+                api.data.getConfig({ bypassCache: true, signal }).catch(() => null),
+                footerBadge ? auth.syncFooterStatus(footerBadge) : auth.fetchCurrentUser()
             ]);
             const productos = Array.isArray(prodResp) ? prodResp : (prodResp?.data || []);
             const payload = delivResp?.data || delivResp || {};
 
+            applyEditingAvailability(cfgResp?.data || cfgResp || {}, currentUser);
             state.productosCatalog = productos;
             state.allSales = Array.isArray(payload.ventas) ? payload.ventas : [];
             updateSummaryCounters();
@@ -357,7 +396,6 @@ export function initDeliveriesPage(container = createAppContainer()) {
     });
 
     preventActiveNavReload();
-    auth.syncFooterStatus(footerBadge);
     loadDeliveries();
 
     return { state, loadDeliveries };

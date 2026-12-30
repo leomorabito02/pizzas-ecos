@@ -1,5 +1,6 @@
 import { createAppContainer } from '../core/container.js';
-import { clearChildren, debounce, el, formatCurrency, generateIdempotencyKey, icon, preventActiveNavReload } from '../core/dom.js';
+import { AuthService } from '../core/auth-service.js';
+import { clearChildren, debounce, el, formatCurrency, generateIdempotencyKey, icon, preventActiveNavReload, renderClosureBanner } from '../core/dom.js';
 import { validateSaleInput } from '../core/validators.js';
 import { buildWhatsAppMessage, buildWhatsAppURL, normalizeWhatsAppPhone } from '../core/whatsapp.js';
 import { setButtonLoading, showToast } from '../ui/feedback.js';
@@ -19,7 +20,10 @@ export function initFormPage(container = createAppContainer()) {
         cancelConfirmArmed: false,
         isCancellingSale: false,
         isSubmitting: false,
-        pendingIdempotencyKey: null
+        pendingIdempotencyKey: null,
+        isAdminSession: false,
+        salesDisabled: false,
+        closureMessage: ''
     };
 
     const form = document.getElementById('ventaForm');
@@ -489,9 +493,43 @@ export function initFormPage(container = createAppContainer()) {
     setupChips('chips-pago', 'payment_method');
     setupChips('chips-estado', 'estado');
 
+    function applySalesAvailability(cfg = {}, user = null) {
+        const enabled = cfg.ventas_habilitadas !== false;
+        const isAdmin = Boolean(user && AuthService.isAdminRole(user.rol));
+        const customMsg = (cfg.mensaje_cierre || '').trim();
+        const fallbackMsg = 'La carga de nuevas ventas se encuentra temporalmente deshabilitada.';
+
+        state.isAdminSession = isAdmin;
+        state.salesDisabled = !enabled && !isAdmin;
+        state.closureMessage = customMsg || fallbackMsg;
+
+        if (submitBtn) {
+            submitBtn.disabled = state.salesDisabled;
+        }
+
+        if (!enabled) {
+            renderClosureBanner(form, {
+                visible: true,
+                isAdminBypass: isAdmin,
+                title: isAdmin
+                    ? 'Carga de ventas pausada para vendedores'
+                    : 'Carga de ventas temporalmente pausada',
+                message: isAdmin
+                    ? 'Podés seguir registrando ventas porque tenés una sesión de administrador activa.'
+                    : state.closureMessage
+            });
+        } else {
+            renderClosureBanner(form, { visible: false });
+        }
+    }
+
     form?.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (state.isSubmitting) return;
+        if (state.salesDisabled) {
+            showToast(state.closureMessage, 'warning');
+            return;
+        }
 
         if (!state.activeVendor) {
             await handleSwitchVendor(false);
@@ -578,18 +616,32 @@ export function initFormPage(container = createAppContainer()) {
             // Warm vendor dashboard in background
             api.sales.getByVendor({ vendedorId: state.activeVendor.id, limit: 10, page: 1, bypassCache: true }).catch(() => {});
         } catch (err) {
+            if (err.status === 403) {
+                applySalesAvailability({
+                    ...(state.datosNegocio.config || {}),
+                    ventas_habilitadas: false,
+                    mensaje_cierre: err.message
+                }, null);
+            }
             showToast(err.message || 'Error al guardar la venta', 'error');
         } finally {
             state.isSubmitting = false;
             setButtonLoading(submitBtn, false);
+            if (submitBtn && state.salesDisabled) {
+                submitBtn.disabled = true;
+            }
         }
     });
 
     async function loadInitialData() {
         renderPosSkeletons(posGrid, 6);
         try {
-            const resp = await api.data.getInitialData();
+            const [resp, currentUser] = await Promise.all([
+                api.data.getInitialData({ bypassCache: true }),
+                footerUserBadge ? auth.syncFooterStatus(footerUserBadge) : auth.fetchCurrentUser()
+            ]);
             state.datosNegocio = resp?.data || resp || { vendedores: [], productos: [], clientesPorVendedor: {} };
+            applySalesAvailability(state.datosNegocio.config || {}, currentUser);
 
             const vendedores = state.datosNegocio.vendedores || [];
             let active = vendorSession.resolveAgainstCatalog(vendedores);
@@ -613,7 +665,6 @@ export function initFormPage(container = createAppContainer()) {
     }
 
     preventActiveNavReload();
-    auth.syncFooterStatus(footerUserBadge);
     loadInitialData();
 
     return { state, loadInitialData, modifyQuantity };

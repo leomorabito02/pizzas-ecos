@@ -304,3 +304,45 @@ export function preventActiveNavReload() {
     const current = applyTheme(getSavedTheme());
     syncThemeToggleButtons(current);
 }
+
+/**
+ * Renders or removes a Material 3 closure / admin-bypass banner safely without innerHTML.
+ */
+export function renderClosureBanner(anchorEl, {
+    visible = false,
+    title = '',
+    message = '',
+    isAdminBypass = false,
+    position = 'before',
+    bannerId = 'featureClosureBanner'
+} = {}) {
+    if (typeof document === 'undefined') return null;
+    const existing = document.getElementById(bannerId);
+    if (!visible) {
+        existing?.remove();
+        return null;
+    }
+    if (!anchorEl?.parentElement) return null;
+
+    const banner = el('div', {
+        id: bannerId,
+        className: isAdminBypass ? 'feature-closed-banner feature-closed-banner--admin' : 'feature-closed-banner',
+        role: 'status',
+        'aria-live': 'polite'
+    }, [
+        icon(isAdminBypass ? 'admin_panel_settings' : 'lock_clock'),
+        el('div', { className: 'feature-closed-banner-body' }, [
+            el('div', { className: 'feature-closed-banner-title', text: title }),
+            message ? el('div', { className: 'feature-closed-banner-text', text: message }) : null
+        ])
+    ]);
+
+    if (existing) {
+        existing.replaceWith(banner);
+    } else if (position === 'after') {
+        anchorEl.parentElement.insertBefore(banner, anchorEl.nextSibling);
+    } else {
+        anchorEl.parentElement.insertBefore(banner, anchorEl);
+    }
+    return banner;
+}

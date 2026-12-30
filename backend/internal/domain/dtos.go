@@ -157,10 +157,14 @@ type DataResponse struct {
 	Config              EventConfig          `json:"config"`
 }
 
-// UpdateEventConfigRequest represents payload to update event delivery date and pickup location.
+// UpdateEventConfigRequest represents partial or full payload to update event settings and feature toggles.
 type UpdateEventConfigRequest struct {
-	FechaEntrega string `json:"fecha_entrega"`
-	LugarRetiro  string `json:"lugar_retiro"`
+	FechaEntrega            *string `json:"fecha_entrega,omitempty"`
+	LugarRetiro             *string `json:"lugar_retiro,omitempty"`
+	VentasHabilitadas       *bool   `json:"ventas_habilitadas,omitempty"`
+	EdicionVentasHabilitada *bool   `json:"edicion_ventas_habilitada,omitempty"`
+	DonacionesHabilitadas   *bool   `json:"donaciones_habilitadas,omitempty"`
+	MensajeCierre           *string `json:"mensaje_cierre,omitempty"`
 }
 
 // ---- Donation DTOs ----

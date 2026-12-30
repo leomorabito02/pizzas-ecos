@@ -589,3 +589,54 @@ func TestSaleService_GetStatistics_IncludesDonations(t *testing.T) {
 		t.Errorf("unexpected donation summary fields: %+v", resumen)
 	}
 }
+
+type mockConfigRepo struct {
+	cfg domain.EventConfig
+}
+
+func (m *mockConfigRepo) GetEventConfig(ctx context.Context) (domain.EventConfig, error) {
+	return m.cfg, nil
+}
+
+func (m *mockConfigRepo) SaveEventConfig(ctx context.Context, cfg domain.EventConfig) error {
+	m.cfg = cfg
+	return nil
+}
+
+func TestDataService_UpdateEventConfig_PartialMerge(t *testing.T) {
+	// Arrange
+	repo := &mockConfigRepo{
+		cfg: domain.EventConfig{
+			FechaEntrega:            "2026-07-18",
+			LugarRetiro:             "Parroquia San Juan",
+			VentasHabilitadas:       true,
+			EdicionVentasHabilitada: true,
+			DonacionesHabilitadas:   true,
+			MensajeCierre:           "Cierre general",
+		},
+	}
+	svc := NewDataService(&fakeTxManager{}, &mockVendorRepo{}, &mockCustomerRepo{}, &mockProductRepo{}, nil, repo)
+	disabled := false
+
+	// Act: toggle ONLY ventas_habilitadas off
+	updated, err := svc.UpdateEventConfig(context.Background(), &domain.UpdateEventConfigRequest{
+		VentasHabilitadas: &disabled,
+	})
+
+	// Assert: other fields remain intact
+	if err != nil {
+		t.Fatalf("UpdateEventConfig() error = %v", err)
+	}
+	if updated.VentasHabilitadas {
+		t.Error("expected VentasHabilitadas = false")
+	}
+	if updated.FechaEntrega != "2026-07-18" || updated.LugarRetiro != "Parroquia San Juan" {
+		t.Errorf("delivery fields were unexpectedly overwritten: %+v", updated)
+	}
+	if !updated.EdicionVentasHabilitada || !updated.DonacionesHabilitadas {
+		t.Errorf("unrelated toggles were unexpectedly modified: %+v", updated)
+	}
+	if updated.MensajeCierre != "Cierre general" {
+		t.Errorf("MensajeCierre = %q, want %q", updated.MensajeCierre, "Cierre general")
+	}
+}

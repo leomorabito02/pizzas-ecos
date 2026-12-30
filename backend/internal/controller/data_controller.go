@@ -86,12 +86,19 @@ func (c *DataController) UpdateConfig(w http.ResponseWriter, r *http.Request) {
 	}
 
 	c.audit.Record(r, "CONFIG_UPDATE", "configuracion", "evento", map[string]interface{}{
-		"fecha_entrega": cfg.FechaEntrega,
-		"lugar_retiro":  cfg.LugarRetiro,
+		"fecha_entrega":             cfg.FechaEntrega,
+		"lugar_retiro":              cfg.LugarRetiro,
+		"ventas_habilitadas":        cfg.VentasHabilitadas,
+		"edicion_ventas_habilitada": cfg.EdicionVentasHabilitada,
+		"donaciones_habilitadas":    cfg.DonacionesHabilitadas,
+		"mensaje_cierre":            cfg.MensajeCierre,
 	}, "ok")
 	logger.Info("Event config updated", map[string]interface{}{
-		"fecha_entrega": cfg.FechaEntrega,
-		"lugar_retiro":  cfg.LugarRetiro,
+		"fecha_entrega":             cfg.FechaEntrega,
+		"lugar_retiro":              cfg.LugarRetiro,
+		"ventas_habilitadas":        cfg.VentasHabilitadas,
+		"edicion_ventas_habilitada": cfg.EdicionVentasHabilitada,
+		"donaciones_habilitadas":    cfg.DonacionesHabilitadas,
 	})
 	domain.WriteSuccess(w, http.StatusOK, cfg, "Configuración guardada exitosamente")
 }

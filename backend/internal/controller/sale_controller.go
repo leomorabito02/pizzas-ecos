@@ -6,6 +6,7 @@ import (
 
 	"pizzas-ecos/internal/domain"
 	"pizzas-ecos/internal/logger"
+	"pizzas-ecos/internal/middleware"
 	"pizzas-ecos/internal/sanitizer"
 	"pizzas-ecos/internal/service"
 	"pizzas-ecos/internal/validator"
@@ -13,8 +14,10 @@ import (
 
 // SaleController handles HTTP requests for sales and sales statistics.
 type SaleController struct {
-	saleService service.SaleService
-	audit       *AuditRecorder
+	saleService   service.SaleService
+	audit         *AuditRecorder
+	configReader  ConfigReader
+	activeChecker middleware.ActiveUserChecker
 }
 
 // NewSaleController constructs a SaleController.
@@ -28,8 +31,19 @@ func (c *SaleController) WithAudit(audit *AuditRecorder) *SaleController {
 	return c
 }
 
+// WithConfigGuard attaches runtime feature-toggle enforcement with active-admin bypass.
+func (c *SaleController) WithConfigGuard(reader ConfigReader, checker middleware.ActiveUserChecker) *SaleController {
+	c.configReader = reader
+	c.activeChecker = checker
+	return c
+}
+
 // Create handles POST /api/v1/ventas.
 func (c *SaleController) Create(w http.ResponseWriter, r *http.Request) {
+	if !c.checkToggle(w, r, "ventas", "SALE_CREATE", "La carga de nuevas ventas se encuentra temporalmente deshabilitada") {
+		return
+	}
+
 	var req domain.CreateSaleRequest
 	if !decodeJSONStrict(w, r, &req) {
 		return
@@ -64,6 +78,10 @@ func (c *SaleController) Update(w http.ResponseWriter, r *http.Request) {
 	saleID, ok := parsePathID(r, "id")
 	if !ok {
 		domain.WriteError(w, domain.APIErrBadRequest, "ID de venta inválido")
+		return
+	}
+
+	if !c.checkToggle(w, r, "edicion", "SALE_UPDATE", "La edición de ventas y entregas se encuentra temporalmente deshabilitada") {
 		return
 	}
 
@@ -192,4 +210,32 @@ func (c *SaleController) GetByVendor(w http.ResponseWriter, r *http.Request) {
 	}
 
 	domain.WriteSuccess(w, http.StatusOK, dashboard, "")
+}
+
+func (c *SaleController) checkToggle(w http.ResponseWriter, r *http.Request, toggle, action, fallbackMsg string) bool {
+	if c.configReader == nil || isAdminBypass(r, c.activeChecker) {
+		return true
+	}
+	cfg, err := c.configReader.GetEventConfig(r.Context())
+	if err != nil {
+		logger.Error("Feature toggle config check failed", "CONFIG_CHECK_ERROR", map[string]interface{}{"toggle": toggle, "error": err.Error()})
+		return true
+	}
+	enabled := true
+	switch toggle {
+	case "ventas":
+		enabled = cfg.VentasHabilitadas
+	case "edicion":
+		enabled = cfg.EdicionVentasHabilitada
+	}
+	if enabled {
+		return true
+	}
+	msg := resolveClosureMessage(cfg.MensajeCierre, fallbackMsg)
+	c.audit.Record(r, action, "venta", r.PathValue("id"), map[string]interface{}{
+		"reason": "feature_toggle_disabled",
+		"toggle": toggle,
+	}, "blocked")
+	domain.WriteError(w, domain.APIErrForbidden, msg)
+	return false
 }
