@@ -1,3 +1,5 @@
+import { applyTheme, getSavedTheme, syncThemeToggleButtons, toggleTheme } from './theme.js';
+
 /**
  * Safe DOM helpers that eliminate innerHTML XSS sinks and inline event handlers.
  */
@@ -172,6 +174,19 @@ function initMoreNavDrawer() {
             ariaLabel: 'Cerrar menú'
         }, [icon('close')]);
 
+        const mobileThemeBtn = el('button', {
+            type: 'button',
+            className: 'nav-more-theme-btn',
+            dataset: { themeToggle: 'mobile' },
+            ariaPressed: 'false'
+        }, [
+            icon('dark_mode'),
+            el('span', { dataset: { themeLabel: 'true' }, text: 'Modo oscuro' })
+        ]);
+        mobileThemeBtn.addEventListener('click', () => {
+            toggleTheme();
+        });
+
         const sheet = el('div', {
             className: 'nav-more-sheet',
             role: 'dialog',
@@ -182,7 +197,8 @@ function initMoreNavDrawer() {
                 el('span', { className: 'nav-more-title', text: 'Menú' }),
                 closeBtn
             ]),
-            grid
+            grid,
+            mobileThemeBtn
         ]);
 
         backdrop = el('div', { id: 'navMoreBackdrop', className: 'nav-more-backdrop hidden' }, [sheet]);
@@ -214,9 +230,28 @@ function initMoreNavDrawer() {
     });
 }
 
+function initDesktopThemeToggle() {
+    if (typeof document === 'undefined') return;
+    const navbar = document.querySelector('.bottom-navbar');
+    if (!navbar || navbar.querySelector('[data-theme-toggle="desktop"]')) return;
+
+    const btn = el('button', {
+        type: 'button',
+        className: 'nav-btn nav-desktop-only nav-theme-btn',
+        dataset: { themeToggle: 'desktop' },
+        ariaLabel: 'Cambiar tema claro u oscuro',
+        ariaPressed: 'false'
+    }, [
+        icon('dark_mode'),
+        el('span', { dataset: { themeLabel: 'true' }, text: 'Oscuro' })
+    ]);
+    btn.addEventListener('click', () => toggleTheme());
+    navbar.appendChild(btn);
+}
+
 export function preventActiveNavReload() {
     document.querySelectorAll('.nav-btn').forEach((btn) => {
-        if (btn.classList.contains('nav-more-btn')) return;
+        if (btn.classList.contains('nav-more-btn') || btn.dataset.themeToggle) return;
         btn.addEventListener('click', (e) => {
             if (btn.classList.contains('active') && !btn.dataset.tab) {
                 e.preventDefault();
@@ -224,4 +259,7 @@ export function preventActiveNavReload() {
         });
     });
     initMoreNavDrawer();
+    initDesktopThemeToggle();
+    const current = applyTheme(getSavedTheme());
+    syncThemeToggleButtons(current);
 }

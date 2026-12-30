@@ -26,7 +26,7 @@ class DevProxyHandler(SimpleHTTPRequestHandler):
         body = self.rfile.read(content_length) if content_length > 0 else None
 
         forward_headers = {}
-        for header in ("Content-Type", "Authorization", "Cookie", "X-CSRF-Token", "X-Request-ID", "Accept"):
+        for header in ("Content-Type", "Authorization", "Cookie", "X-CSRF-Token", "X-Idempotency-Key", "X-Request-ID", "Accept"):
             val = self.headers.get(header)
             if val is not None:
                 forward_headers[header] = val
@@ -60,6 +60,17 @@ class DevProxyHandler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/api/"):
             return self._proxy_api()
+        path_only = self.path.split("?", 1)[0]
+        fs_path = self.translate_path(path_only)
+        if not os.path.exists(fs_path) and os.path.exists("404.html"):
+            with open("404.html", "rb") as f:
+                data = f.read()
+            self.send_response(404)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         return super().do_GET()
 
     def do_POST(self):

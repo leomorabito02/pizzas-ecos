@@ -2,12 +2,31 @@ package service
 
 import (
 	"context"
+	"database/sql/driver"
+	"errors"
 	"fmt"
+	"io"
+	"strings"
 	"sync"
 
 	"pizzas-ecos/internal/domain"
 	"pizzas-ecos/internal/repository"
 )
+
+func isTransientConnErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, driver.ErrBadConn) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "unexpected eof") ||
+		strings.Contains(msg, "bad connection") ||
+		strings.Contains(msg, "connection reset") ||
+		strings.Contains(msg, "broken pipe") ||
+		strings.Contains(msg, "unnamed prepared statement")
+}
 
 type dataService struct {
 	txManager    repository.TxManager
@@ -59,8 +78,17 @@ func NewCachedDataService(
 	}
 }
 
-// GetInitialData fetches vendors, customers-by-vendor, active products, and event config in parallel.
+// GetInitialData fetches vendors, customers-by-vendor, active products, and event config in parallel,
+// retrying once on transient pooled connection drops (common with Neon serverless idle timeouts).
 func (s *dataService) GetInitialData(ctx context.Context) (*domain.DataResponse, error) {
+	resp, err := s.getInitialDataOnce(ctx)
+	if err != nil && isTransientConnErr(err) && ctx.Err() == nil {
+		return s.getInitialDataOnce(ctx)
+	}
+	return resp, err
+}
+
+func (s *dataService) getInitialDataOnce(ctx context.Context) (*domain.DataResponse, error) {
 	qCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 

@@ -83,15 +83,17 @@ func (r *PostgresCustomerRepository) GetByVendor(ctx context.Context) (map[strin
 			return nil, err
 		}
 
-		vendedor, err := r.crypto.Decrypt(encVendedor)
-		if err != nil {
-			return nil, fmt.Errorf("decrypting vendor in customers: %w", err)
+		var vendedor string
+		if decVendedor, err := r.crypto.Decrypt(encVendedor); err == nil {
+			vendedor = decVendedor
+		} else {
+			vendedor = encVendedor
 		}
-		nombre, err := r.crypto.Decrypt(encNombre)
-		if err != nil {
-			return nil, fmt.Errorf("decrypting customer %d: %w", cliente.ID, err)
+		if decNombre, err := r.crypto.Decrypt(encNombre); err == nil {
+			cliente.Nombre = strings.TrimSpace(decNombre)
+		} else {
+			cliente.Nombre = strings.TrimSpace(encNombre)
 		}
-		cliente.Nombre = strings.TrimSpace(nombre)
 		if encTel != "" {
 			if decTel, err := r.crypto.Decrypt(encTel); err == nil {
 				var tel int
@@ -149,11 +151,11 @@ func (r *PostgresCustomerRepository) GetByVendorID(ctx context.Context, vendedor
 		if err := rows.Scan(&cliente.ID, &encNombre, &encTel); err != nil {
 			return nil, err
 		}
-		nombre, err := r.crypto.Decrypt(encNombre)
-		if err != nil {
-			return nil, fmt.Errorf("decrypting customer %d: %w", cliente.ID, err)
+		if decNombre, err := r.crypto.Decrypt(encNombre); err == nil {
+			cliente.Nombre = strings.TrimSpace(decNombre)
+		} else {
+			cliente.Nombre = strings.TrimSpace(encNombre)
 		}
-		cliente.Nombre = strings.TrimSpace(nombre)
 		if encTel != "" {
 			if decTel, err := r.crypto.Decrypt(encTel); err == nil {
 				var tel int

@@ -260,7 +260,7 @@ export function initFormPage(container = createAppContainer()) {
             const qty = existing ? existing.cantidad : 0;
 
             frag.appendChild(
-                el('div', { className: 'pos-product-card' }, [
+                el('div', { className: `pos-product-card${qty > 0 ? ' has-qty' : ''}`, dataset: { productCardId: p.id } }, [
                     el('div', { className: 'pos-product-name', text: p.tipo_pizza }),
                     el('div', { className: 'pos-product-price', text: formatCurrency(p.precio) }),
                     el('div', { className: 'pos-product-controls' }, [
@@ -307,9 +307,14 @@ export function initFormPage(container = createAppContainer()) {
         }
 
         const qtyEl = document.getElementById(`qty-${productoId}`);
+        const current = state.productosEnVenta.find((item) => item.producto_id === productoId);
+        const newQty = current ? current.cantidad : 0;
         if (qtyEl) {
-            const current = state.productosEnVenta.find((item) => item.producto_id === productoId);
-            qtyEl.textContent = String(current ? current.cantidad : 0);
+            qtyEl.textContent = String(newQty);
+        }
+        const cardEl = posGrid?.querySelector(`[data-product-card-id="${productoId}"]`);
+        if (cardEl) {
+            cardEl.classList.toggle('has-qty', newQty > 0);
         }
 
         state.pendingIdempotencyKey = null;
@@ -324,6 +329,7 @@ export function initFormPage(container = createAppContainer()) {
         if (removed) {
             const qtyEl = document.getElementById(`qty-${removed.producto_id}`);
             if (qtyEl) qtyEl.textContent = '0';
+            posGrid?.querySelector(`[data-product-card-id="${removed.producto_id}"]`)?.classList.remove('has-qty');
         }
         state.pendingIdempotencyKey = null;
         saveDraft();
@@ -424,6 +430,7 @@ export function initFormPage(container = createAppContainer()) {
             state.productosEnVenta.forEach((item) => {
                 const qtyEl = document.getElementById(`qty-${item.producto_id}`);
                 if (qtyEl) qtyEl.textContent = '0';
+                posGrid?.querySelector(`[data-product-card-id="${item.producto_id}"]`)?.classList.remove('has-qty');
             });
             state.productosEnVenta = [];
             saveDraft();
@@ -563,6 +570,7 @@ export function initFormPage(container = createAppContainer()) {
             applyActiveVendor(state.activeVendor);
 
             document.querySelectorAll('.pos-product-qty').forEach((node) => { node.textContent = '0'; });
+            document.querySelectorAll('.pos-product-card.has-qty').forEach((node) => node.classList.remove('has-qty'));
             document.querySelectorAll('.chip-btn').forEach((btn) => btn.classList.remove('selected'));
             updateTotal();
             renderPedido();

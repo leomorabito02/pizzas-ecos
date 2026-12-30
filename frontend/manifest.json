@@ -1,0 +1,23 @@
+{
+  "name": "Pizzas ECOS — Gestión de Ventas",
+  "short_name": "Pizzas ECOS",
+  "description": "Sistema de gestión de ventas, donaciones y entregas de ECOS de Esperanza.",
+  "start_url": "/index.html",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#ffffff",
+  "theme_color": "#084c75",
+  "lang": "es-AR",
+  "icons": [
+    {
+      "src": "/images/ecosLogo.jpeg",
+      "sizes": "192x192",
+      "type": "image/jpeg"
+    },
+    {
+      "src": "/images/ecosLogo.jpeg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}

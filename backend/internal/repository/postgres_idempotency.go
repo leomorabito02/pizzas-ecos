@@ -52,7 +52,7 @@ func (r *PostgresIdempotencyRepository) Save(ctx context.Context, key, endpoint 
 		INSERT INTO idempotency_keys (key, endpoint, status_code, response_body)
 		VALUES ($1, $2, $3, $4)
 		ON CONFLICT (key) DO NOTHING
-	`, key, endpoint, statusCode, body)
+	`, key, endpoint, statusCode, string(body))
 	if err != nil {
 		var pqErr *pq.Error
 		if errors.As(err, &pqErr) && string(pqErr.Code) == pgUndefinedTableCode {

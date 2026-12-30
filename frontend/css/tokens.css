@@ -1,0 +1,480 @@
+/* ==========================================================================
+   Pizzas ECOS — Shared Material 3 Design Tokens, Accessibility & Compact Footer
+   ========================================================================== */
+:root {
+    --md-sys-color-primary: #084c75;
+    --md-sys-color-on-primary: #ffffff;
+    --md-sys-color-primary-container: #d3e4f4;
+    --md-sys-color-on-primary-container: #001d32;
+    --md-sys-color-surface: #ffffff;
+    --md-sys-color-surface-variant: #f1f5f9;
+    --md-sys-color-on-surface: #0f172a;
+    --md-sys-color-on-surface-variant: #475569;
+    --md-sys-color-outline: #cbd5e1;
+    --md-sys-color-outline-variant: #e2e8f0;
+    --md-sys-color-error: #dc2626;
+    --md-sys-color-error-container: #fee2e2;
+    --md-sys-color-on-error-container: #7f1d1d;
+    --md-elevation-1: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+    --md-elevation-2: 0 8px 24px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
+    --md-sys-typescale-font: 'Roboto', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+/* Consistent accessible keyboard focus ring */
+:focus-visible {
+    outline: 2px solid var(--md-sys-color-primary);
+    outline-offset: 2px;
+}
+
+/* Respect OS reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/* Compact Material 3 Footer (overrides bulky legacy footer across all pages) */
+footer.footer-main {
+    background-color: var(--md-sys-color-surface-variant);
+    color: var(--md-sys-color-on-surface-variant);
+    border-top: 1px solid var(--md-sys-color-outline-variant);
+    padding: 20px 20px calc(20px + env(safe-area-inset-bottom, 0px));
+    margin-top: 32px;
+    width: 100%;
+}
+
+footer.footer-main .footer-content {
+    max-width: 1000px;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px 24px;
+}
+
+footer.footer-main .footer-section {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+footer.footer-main .footer-section-title {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--md-sys-color-on-surface-variant);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+footer.footer-main .footer-section-title .material-symbols-outlined {
+    font-size: 16px;
+    color: var(--md-sys-color-primary);
+}
+
+footer.footer-main .footer-section-item {
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+footer.footer-main .footer-section-item a {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background-color: var(--md-sys-color-surface);
+    border: 1px solid var(--md-sys-color-outline-variant);
+    color: var(--md-sys-color-primary);
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+footer.footer-main .footer-section-item a:hover {
+    background-color: var(--md-sys-color-primary-container);
+    border-color: var(--md-sys-color-primary);
+    text-decoration: none;
+}
+
+footer.footer-main .footer-divider {
+    max-width: 1000px;
+    margin: 14px auto 12px;
+    height: 1px;
+    background-color: var(--md-sys-color-outline-variant);
+}
+
+footer.footer-main .footer-bottom {
+    max-width: 1000px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--md-sys-color-on-surface-variant);
+}
+
+@media (max-width: 600px) {
+    footer.footer-main {
+        padding: 16px 16px 20px;
+        margin-top: 20px;
+    }
+
+    footer.footer-main .footer-content {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+    }
+
+    footer.footer-main .footer-bottom {
+        justify-content: center;
+        text-align: center;
+    }
+}
+
+/* ==========================================================================
+   Theme Toggle Buttons (Desktop Header + Mobile "Más" Sheet)
+   ========================================================================== */
+.nav-theme-btn {
+    background: transparent;
+    border: 1px solid var(--md-sys-color-outline-variant);
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.nav-theme-btn:hover {
+    background-color: var(--md-sys-color-surface-variant);
+}
+
+.nav-more-theme-btn {
+    width: 100%;
+    margin-top: 12px;
+    padding: 13px 16px;
+    border-radius: 14px;
+    border: 1px solid var(--md-sys-color-outline-variant);
+    background-color: var(--md-sys-color-surface);
+    color: var(--md-sys-color-on-surface);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.nav-more-theme-btn:hover {
+    background-color: var(--md-sys-color-surface-variant);
+    border-color: var(--md-sys-color-primary);
+}
+
+.nav-more-theme-btn .material-symbols-outlined {
+    font-size: 20px;
+    color: var(--md-sys-color-primary);
+}
+
+/* ==========================================================================
+   Material 3 Dark Mode (WCAG AA/AAA Contrast)
+   ========================================================================== */
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --md-sys-color-primary: #38bdf8;
+    --md-sys-color-on-primary: #082f49;
+    --md-sys-color-primary-container: #0c4a6e;
+    --md-sys-color-on-primary-container: #e0f2fe;
+    --md-sys-color-secondary-container: #1e3a5f;
+    --md-sys-color-on-secondary-container: #e0f2fe;
+    --md-sys-color-surface: #111827;
+    --md-sys-color-surface-variant: #1e293b;
+    --md-sys-color-on-surface: #f1f5f9;
+    --md-sys-color-on-surface-variant: #94a3b8;
+    --md-sys-color-outline: #475569;
+    --md-sys-color-outline-variant: #334155;
+    --md-sys-color-error: #f87171;
+    --md-sys-color-error-container: #450a0a;
+    --md-sys-color-on-error-container: #fecaca;
+    --md-elevation-1: 0 2px 6px rgba(0, 0, 0, 0.35);
+    --md-elevation-2: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+
+:root[data-theme="dark"] body {
+    background-color: #0b1120;
+    color: var(--md-sys-color-on-surface);
+}
+
+:root[data-theme="dark"] body::before {
+    background-color: #0b1120;
+}
+
+:root[data-theme="dark"] .container,
+:root[data-theme="dark"] .login-container,
+:root[data-theme="dark"] .card,
+:root[data-theme="dark"] .sidebar,
+:root[data-theme="dark"] .main-content .header,
+:root[data-theme="dark"] .modal-content,
+:root[data-theme="dark"] .bottom-navbar,
+:root[data-theme="dark"] .floating-submit-bar,
+:root[data-theme="dark"] .nav-more-sheet {
+    background-color: var(--md-sys-color-surface);
+    color: var(--md-sys-color-on-surface);
+    border-color: var(--md-sys-color-outline-variant);
+}
+
+:root[data-theme="dark"] h1,
+:root[data-theme="dark"] h2,
+:root[data-theme="dark"] h3,
+:root[data-theme="dark"] h4,
+:root[data-theme="dark"] .my-sales-section h2,
+:root[data-theme="dark"] .resumen-heading {
+    color: var(--md-sys-color-on-surface) !important;
+}
+
+:root[data-theme="dark"] input,
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] textarea {
+    background-color: var(--md-sys-color-surface-variant);
+    color: var(--md-sys-color-on-surface);
+    border-color: var(--md-sys-color-outline);
+}
+
+:root[data-theme="dark"] input::placeholder,
+:root[data-theme="dark"] textarea::placeholder {
+    color: #64748b;
+}
+
+/* Vendor bar, scope banner & picker */
+:root[data-theme="dark"] .active-vendor-bar,
+:root[data-theme="dark"] .view-scope-banner {
+    background-color: var(--md-sys-color-surface-variant);
+    color: var(--md-sys-color-on-surface);
+    border-color: var(--md-sys-color-outline-variant);
+}
+
+:root[data-theme="dark"] .vendor-picker-dialog,
+:root[data-theme="dark"] .vendor-picker-body {
+    background-color: var(--md-sys-color-surface);
+    color: var(--md-sys-color-on-surface);
+}
+
+:root[data-theme="dark"] .vendor-picker-header {
+    background-color: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
+}
+
+:root[data-theme="dark"] .vendor-picker-option {
+    background-color: var(--md-sys-color-surface-variant);
+    color: var(--md-sys-color-on-surface);
+    border-color: var(--md-sys-color-outline-variant);
+}
+
+/* Sub-tabs & General Resumen / Mis Ventas Hero Cards */
+:root[data-theme="dark"] .general-subtab-btn.active {
+    background-color: var(--md-sys-color-surface);
+    color: var(--md-sys-color-primary);
+}
+
+:root[data-theme="dark"] .resumen-hero-collected {
+    background-color: #0c4a6e;
+    border-color: #0284c7;
+}
+
+:root[data-theme="dark"] .resumen-hero-pending {
+    background-color: #422006;
+    border-color: #a16207;
+}
+
+:root[data-theme="dark"] .resumen-hero-pending .resumen-hero-label,
+:root[data-theme="dark"] .resumen-hero-pending .resumen-hero-value,
+:root[data-theme="dark"] .resumen-hero-tag-warn {
+    color: #fde68a;
+}
+
+:root[data-theme="dark"] .resumen-hero-tag {
+    background-color: rgba(15, 23, 42, 0.55);
+    color: #e0f2fe;
+}
+
+:root[data-theme="dark"] .resumen-group-sales {
+    background-color: #0f2544;
+    border-color: #1e3a8a;
+}
+
+:root[data-theme="dark"] .resumen-group-donations {
+    background-color: #063522;
+    border-color: #166534;
+}
+
+:root[data-theme="dark"] .resumen-kpi-unpaid {
+    background-color: #422006;
+    border-color: #854d0e;
+}
+
+:root[data-theme="dark"] .resumen-kpi-paid {
+    background-color: #0f2544;
+    border-color: #1d4ed8;
+}
+
+:root[data-theme="dark"] .resumen-kpi-delivered {
+    background-color: #063522;
+    border-color: #15803d;
+}
+
+:root[data-theme="dark"] .resumen-prod-qty-accent {
+    background-color: #14532d;
+    color: #bbf7d0;
+}
+
+/* POS cards, Cart & Sale Edit Modal */
+:root[data-theme="dark"] .pos-product-card.has-qty {
+    background-color: #0c2d48;
+    border-color: var(--md-sys-color-primary);
+}
+
+:root[data-theme="dark"] .modal-edit-body,
+:root[data-theme="dark"] .producto-editable-row,
+:root[data-theme="dark"] .agregar-producto-section {
+    background-color: #0b1120;
+}
+
+:root[data-theme="dark"] .edit-chip.chip-status-sin-pagar.selected {
+    background-color: #451a03;
+    border-color: #f59e0b;
+    color: #fde68a;
+}
+
+:root[data-theme="dark"] .edit-chip.chip-status-pagada.selected {
+    background-color: #172554;
+    border-color: #60a5fa;
+    color: #bfdbfe;
+}
+
+:root[data-theme="dark"] .edit-chip.chip-status-entregada.selected {
+    background-color: #052e16;
+    border-color: #4ade80;
+    color: #bbf7d0;
+}
+
+:root[data-theme="dark"] .edit-chip.chip-status-cancelada.selected {
+    background-color: #450a0a;
+    border-color: #f87171;
+    color: #fecaca;
+}
+
+/* Entregas cards (M3 Dark surface tints) */
+:root[data-theme="dark"] .delivery-card-sin-pagar {
+    background-color: #2c1c06;
+    border-color: #92400e;
+}
+
+:root[data-theme="dark"] .delivery-card-pagada {
+    background-color: #0f2544;
+    border-color: #1d4ed8;
+}
+
+:root[data-theme="dark"] .delivery-card-entregada {
+    background-color: #062e1e;
+    border-color: #15803d;
+}
+
+:root[data-theme="dark"] .delivery-card-done-bar,
+:root[data-theme="dark"] .vendedor-pagado-completo {
+    background-color: #064e3b;
+    color: #a7f3d0;
+}
+
+:root[data-theme="dark"] .btn-delivery-undo {
+    background-color: #0f172a;
+    color: #a7f3d0;
+    border-color: #10b981;
+}
+
+:root[data-theme="dark"] .btn-delivery-pay {
+    background-color: #1e3a8a;
+    color: #dbeafe;
+}
+
+/* Debtors, WhatsApp preview & Badges */
+:root[data-theme="dark"] .debtor-action-row {
+    background-color: #2c1c06;
+    border-color: #92400e;
+    color: #fef3c7;
+}
+
+:root[data-theme="dark"] .debtor-amount {
+    color: #fbbf24;
+}
+
+:root[data-theme="dark"] .deuda-item-mobile {
+    background-color: rgba(15, 23, 42, 0.55);
+}
+
+:root[data-theme="dark"] .wa-preview-box,
+:root[data-theme="dark"] #previewConfigRetiro,
+:root[data-theme="dark"] #previewConfigDelivery {
+    background-color: #052e16 !important;
+    border-color: #166534 !important;
+    color: #dcfce7 !important;
+}
+
+:root[data-theme="dark"] .tabla-ventas .estado-badge.entregada,
+:root[data-theme="dark"] .status-active,
+:root[data-theme="dark"] .audit-success {
+    background-color: #14532d;
+    color: #bbf7d0;
+}
+
+:root[data-theme="dark"] .status-inactive,
+:root[data-theme="dark"] .audit-danger,
+:root[data-theme="dark"] .btn-remove-pedido-icon,
+:root[data-theme="dark"] .btn-eliminar-item-modal {
+    background-color: #450a0a;
+    color: #fecaca;
+}
+
+:root[data-theme="dark"] .role-superadmin {
+    background-color: #3b0764;
+    color: #e9d5ff;
+}
+
+:root[data-theme="dark"] .role-admin,
+:root[data-theme="dark"] .audit-info {
+    background-color: #0c4a6e;
+    color: #bae6fd;
+}
+
+:root[data-theme="dark"] .btn-toggle-status.is-active {
+    background-color: #451a03;
+    color: #fde68a;
+}
+
+:root[data-theme="dark"] .btn-toggle-status.is-inactive {
+    background-color: #14532d;
+    color: #bbf7d0;
+}
+
+:root[data-theme="dark"] .tabla-ventas tbody tr:hover,
+:root[data-theme="dark"] table tbody tr:hover {
+    background-color: rgba(255, 255, 255, 0.04);
+}
+
+:root[data-theme="dark"] .clientes-dropdown {
+    background-color: var(--md-sys-color-surface);
+    border-color: var(--md-sys-color-outline);
+}
+
+:root[data-theme="dark"] #currentPageDisplay,
+:root[data-theme="dark"] #currentDonationsPageDisplay,
+:root[data-theme="dark"] #myCurrentPageDisplay,
+:root[data-theme="dark"] #currentAuditPageDisplay {
+    color: var(--md-sys-color-on-surface) !important;
+}

@@ -223,8 +223,8 @@ select:focus {
 
 .pos-product-card {
     background: var(--md-sys-color-surface);
-    border: 1px solid var(--md-sys-color-outline-variant);
-    border-radius: 12px;
+    border: 1.5px solid var(--md-sys-color-outline-variant);
+    border-radius: 14px;
     padding: 12px;
     display: flex;
     flex-direction: column;
@@ -232,7 +232,12 @@ select:focus {
     text-align: center;
     gap: 8px;
     box-shadow: var(--md-elevation-1);
-    transition: transform 0.1s, box-shadow 0.1s;
+    transition: transform 0.1s, box-shadow 0.15s, background-color 0.15s, border-color 0.15s;
+}
+
+.pos-product-card.has-qty {
+    background-color: #f0f7ff;
+    border-color: var(--md-sys-color-primary);
 }
 
 .pos-product-card:active {

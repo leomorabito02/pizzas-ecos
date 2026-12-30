@@ -203,6 +203,14 @@ func (s *saleService) upsertCustomer(ctx context.Context, vendedorID int, name s
 }
 
 func (s *saleService) GetStatistics(ctx context.Context, limit, offset int) (map[string]interface{}, error) {
+	res, err := s.getStatisticsOnce(ctx, limit, offset)
+	if err != nil && isTransientConnErr(err) && ctx.Err() == nil {
+		return s.getStatisticsOnce(ctx, limit, offset)
+	}
+	return res, err
+}
+
+func (s *saleService) getStatisticsOnce(ctx context.Context, limit, offset int) (map[string]interface{}, error) {
 	qCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/netip"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -37,8 +38,8 @@ const (
 	defaultPort        = "8080"
 	defaultMaxOpen     = 25
 	defaultMaxIdle     = 5
-	defaultMaxLifetime = 5 * time.Minute
-	defaultMaxIdleTime = 2 * time.Minute
+	defaultMaxLifetime = 3 * time.Minute
+	defaultMaxIdleTime = 30 * time.Second
 	defaultQueryTO     = 10 * time.Second
 )
 
@@ -124,9 +125,27 @@ func LoadFromEnv(getenv func(string) string) (*Config, error) {
 	}, nil
 }
 
+// ensurePgBouncerCompatibleDSN appends binary_parameters=yes for lib/pq when not already set,
+// preventing "pq: unnamed prepared statement does not exist" on Neon/PgBouncer transaction poolers.
+func ensurePgBouncerCompatibleDSN(raw string) string {
+	if strings.Contains(raw, "binary_parameters=") {
+		return raw
+	}
+	if strings.HasPrefix(raw, "postgres://") || strings.HasPrefix(raw, "postgresql://") {
+		parsed, err := url.Parse(raw)
+		if err == nil {
+			q := parsed.Query()
+			q.Set("binary_parameters", "yes")
+			parsed.RawQuery = q.Encode()
+			return parsed.String()
+		}
+	}
+	return strings.TrimSpace(raw) + " binary_parameters=yes"
+}
+
 // InitDB opens a PostgreSQL connection pool configured with timeouts and verifies connectivity.
 func InitDB(ctx context.Context, cfg *Config) (*sql.DB, error) {
-	db, err := sql.Open("postgres", cfg.DatabaseURL)
+	db, err := sql.Open("postgres", ensurePgBouncerCompatibleDSN(cfg.DatabaseURL))
 	if err != nil {
 		return nil, fmt.Errorf("opening database connection: %w", err)
 	}

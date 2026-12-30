@@ -33,13 +33,13 @@ func (r *PostgresAuditRepository) Record(ctx context.Context, entry *domain.Audi
 	qCtx, cancel := withQueryTimeout(ctx, r.timeout)
 	defer cancel()
 
-	var detailsJSON []byte
+	var detailsArg interface{}
 	if len(entry.Detalles) > 0 {
 		b, err := json.Marshal(entry.Detalles)
 		if err != nil {
 			return fmt.Errorf("marshaling audit details: %w", err)
 		}
-		detailsJSON = b
+		detailsArg = string(b)
 	}
 
 	var entityID sql.NullString
@@ -62,7 +62,7 @@ func (r *PostgresAuditRepository) Record(ctx context.Context, entry *domain.Audi
 		entry.Accion,
 		entry.Entidad,
 		entityID,
-		detailsJSON,
+		detailsArg,
 		entry.IP,
 		entry.UserAgent,
 		resultado,
