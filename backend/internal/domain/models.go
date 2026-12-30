@@ -25,9 +25,28 @@ type Cliente struct {
 
 // User represents a system user entity without password material.
 type User struct {
-	ID       int    `json:"id"`
-	Username string `json:"username"`
-	Rol      string `json:"rol"`
+	ID          int        `json:"id"`
+	Username    string     `json:"username"`
+	Rol         string     `json:"rol"`
+	Activo      bool       `json:"activo"`
+	CreatedAt   *time.Time `json:"created_at,omitempty"`
+	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
+}
+
+// AuditLog represents an immutable security or operational audit event.
+type AuditLog struct {
+	ID        int                    `json:"id"`
+	UsuarioID *int                   `json:"usuario_id,omitempty"`
+	Username  string                 `json:"username"`
+	Rol       string                 `json:"rol"`
+	Accion    string                 `json:"accion"`
+	Entidad   string                 `json:"entidad"`
+	EntidadID string                 `json:"entidad_id,omitempty"`
+	Detalles  map[string]interface{} `json:"detalles,omitempty"`
+	IP        string                 `json:"ip,omitempty"`
+	UserAgent string                 `json:"user_agent,omitempty"`
+	Resultado string                 `json:"resultado"`
+	CreatedAt time.Time              `json:"created_at"`
 }
 
 // TokenClaims represents authenticated JWT claims.

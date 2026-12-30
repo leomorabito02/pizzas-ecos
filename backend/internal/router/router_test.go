@@ -36,8 +36,32 @@ func (noopUserSvc) ListUsers(ctx context.Context) ([]domain.User, error) { retur
 func (noopUserSvc) CreateUser(ctx context.Context, u, p, r string) (int, error) {
 	return 1, nil
 }
-func (noopUserSvc) UpdateUser(ctx context.Context, id int, u, p, r string) error { return nil }
-func (noopUserSvc) DeleteUser(ctx context.Context, id int) error                 { return nil }
+func (noopUserSvc) UpdateUser(ctx context.Context, actorID, id int, u, p, r string, activo *bool) error {
+	return nil
+}
+func (noopUserSvc) SetUserActive(ctx context.Context, actorID, id int, activo bool) error {
+	return nil
+}
+func (noopUserSvc) DeleteUser(ctx context.Context, actorID, id int) error { return nil }
+
+type noopAuditSvc struct{}
+
+func (noopAuditSvc) Record(ctx context.Context, entry *domain.AuditLog) {}
+func (noopAuditSvc) ListLogs(ctx context.Context, filter domain.AuditLogFilter) ([]domain.AuditLog, error) {
+	return []domain.AuditLog{}, nil
+}
+
+type stubActiveChecker struct {
+	activeByID map[int]bool
+}
+
+func (s stubActiveChecker) IsActive(ctx context.Context, userID int) (bool, error) {
+	v, ok := s.activeByID[userID]
+	if !ok {
+		return true, nil
+	}
+	return v, nil
+}
 
 type noopSaleSvc struct{}
 
@@ -89,19 +113,23 @@ func (noopDonationSvc) DeleteDonation(ctx context.Context, id int) error { retur
 func TestRouter_AdminRoutesRequireAuthAndRole(t *testing.T) {
 	// Arrange
 	jwtMgr, _ := security.NewJWTManager([]byte("super-strong-test-secret-key-32bytes"), "pizzas-ecos", time.Hour)
-	adminTok, _ := jwtMgr.Generate(domain.User{ID: 1, Username: "admin", Rol: "admin"})
+	superTok, _ := jwtMgr.Generate(domain.User{ID: 1, Username: "boss", Rol: "superadmin"})
+	adminTok, _ := jwtMgr.Generate(domain.User{ID: 2, Username: "ops", Rol: "admin"})
+	disabledTok, _ := jwtMgr.Generate(domain.User{ID: 3, Username: "ex_admin", Rol: "superadmin"})
 
 	h := New(Dependencies{
-		SaleCtrl:       controller.NewSaleController(noopSaleSvc{}),
-		ProductCtrl:    controller.NewProductController(noopProductSvc{}),
-		VendorCtrl:     controller.NewVendorController(noopVendorSvc{}),
-		UserCtrl:       controller.NewUserController(noopUserSvc{}),
-		AuthCtrl:       controller.NewAuthController(noopAuthSvc{}),
-		DataCtrl:       controller.NewDataController(noopDataSvc{}),
-		DonationCtrl:   controller.NewDonationController(noopDonationSvc{}),
-		JWTManager:     jwtMgr,
-		AllowedOrigins: []string{"https://ecos-ventas-pizzas.netlify.app"},
-		MaxBodyBytes:   1 << 20,
+		SaleCtrl:          controller.NewSaleController(noopSaleSvc{}),
+		ProductCtrl:       controller.NewProductController(noopProductSvc{}),
+		VendorCtrl:        controller.NewVendorController(noopVendorSvc{}),
+		UserCtrl:          controller.NewUserController(noopUserSvc{}),
+		AuthCtrl:          controller.NewAuthController(noopAuthSvc{}),
+		DataCtrl:          controller.NewDataController(noopDataSvc{}),
+		DonationCtrl:      controller.NewDonationController(noopDonationSvc{}),
+		AuditCtrl:         controller.NewAuditController(noopAuditSvc{}),
+		JWTManager:        jwtMgr,
+		ActiveUserChecker: stubActiveChecker{activeByID: map[int]bool{1: true, 2: true, 3: false}},
+		AllowedOrigins:    []string{"https://ecos-ventas-pizzas.netlify.app"},
+		MaxBodyBytes:      1 << 20,
 	})
 
 	protectedCases := []struct {
@@ -114,7 +142,9 @@ func TestRouter_AdminRoutesRequireAuthAndRole(t *testing.T) {
 		{http.MethodDelete, "/api/v1/vendedores/5"},
 		{http.MethodGet, "/api/v1/usuarios"},
 		{http.MethodPut, "/api/v1/usuarios/3"},
+		{http.MethodPut, "/api/v1/usuarios/3/estado"},
 		{http.MethodDelete, "/api/v1/usuarios/3"},
+		{http.MethodGet, "/api/v1/audit-logs"},
 		{http.MethodPut, "/api/v1/config"},
 		{http.MethodDelete, "/api/v1/donaciones/1"},
 		{http.MethodPost, "/api/v1/limpiar-base-datos"},
@@ -150,12 +180,34 @@ func TestRouter_AdminRoutesRequireAuthAndRole(t *testing.T) {
 		})
 	}
 
-	// Authenticated admin can call GET /api/v1/usuarios
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/usuarios", nil)
-	req.Header.Set("Authorization", "Bearer "+adminTok)
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Errorf("GET /api/v1/usuarios with admin token = %d, want 200", rec.Code)
+	// Standard admin is forbidden from superadmin-only routes
+	for _, path := range []string{"/api/v1/usuarios", "/api/v1/audit-logs"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Authorization", "Bearer "+adminTok)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("GET %s with standard admin token = %d, want 403", path, rec.Code)
+		}
+	}
+
+	// Deactivated superadmin is immediately revoked (401)
+	revokedReq := httptest.NewRequest(http.MethodGet, "/api/v1/usuarios", nil)
+	revokedReq.Header.Set("Authorization", "Bearer "+disabledTok)
+	revokedRec := httptest.NewRecorder()
+	h.ServeHTTP(revokedRec, revokedReq)
+	if revokedRec.Code != http.StatusUnauthorized {
+		t.Errorf("GET /api/v1/usuarios with deactivated user = %d, want 401", revokedRec.Code)
+	}
+
+	// Active superadmin can access /api/v1/usuarios and /api/v1/audit-logs
+	for _, path := range []string{"/api/v1/usuarios", "/api/v1/audit-logs"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Authorization", "Bearer "+superTok)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Errorf("GET %s with superadmin token = %d, want 200", path, rec.Code)
+		}
 	}
 }

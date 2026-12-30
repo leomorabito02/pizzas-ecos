@@ -43,8 +43,13 @@ var (
 		"delivery": true,
 	}
 	allowedRoles = map[string]bool{
-		"admin":    true,
-		"vendedor": true,
+		"superadmin": true,
+		"admin":      true,
+		"vendedor":   true,
+	}
+	allowedAdminRoles = map[string]bool{
+		"superadmin": true,
+		"admin":      true,
 	}
 )
 
@@ -328,6 +333,11 @@ func SanitizeAndValidateCreateUser(req *domain.CreateUserRequest) *Result {
 	}
 
 	req.Username = sanitizer.Username(req.Username)
+	req.Rol = sanitizer.Enum(req.Rol)
+	if req.Rol == "" {
+		req.Rol = "admin"
+	}
+
 	if req.Username == "" {
 		res.Add("username", "usuario requerido")
 	} else if len([]rune(req.Username)) < 3 || len([]rune(req.Username)) > 100 {
@@ -336,10 +346,14 @@ func SanitizeAndValidateCreateUser(req *domain.CreateUserRequest) *Result {
 		res.Add("username", "usuario no puede contener espacios")
 	}
 
+	if !allowedAdminRoles[req.Rol] {
+		res.Add("rol", "rol debe ser 'admin' o 'superadmin'")
+	}
+
 	if req.Password == "" {
 		res.Add("password", "contraseña requerida")
-	} else if len(req.Password) < 4 {
-		res.Add("password", "contraseña debe tener al menos 4 caracteres")
+	} else if len(req.Password) < 8 {
+		res.Add("password", "contraseña debe tener al menos 8 caracteres")
 	} else if len([]byte(req.Password)) > MaxPasswordBytes {
 		res.Add("password", "contraseña excede el tamaño máximo permitido")
 	}
@@ -367,12 +381,12 @@ func SanitizeAndValidateUpdateUser(req *domain.UpdateUserRequest) *Result {
 	}
 
 	if !allowedRoles[req.Rol] {
-		res.Add("rol", "rol debe ser 'admin' o 'vendedor'")
+		res.Add("rol", "rol debe ser 'superadmin', 'admin' o 'vendedor'")
 	}
 
 	if req.Password != "" {
-		if len(req.Password) < 4 {
-			res.Add("password", "contraseña debe tener al menos 4 caracteres")
+		if len(req.Password) < 8 {
+			res.Add("password", "contraseña debe tener al menos 8 caracteres")
 		} else if len([]byte(req.Password)) > MaxPasswordBytes {
 			res.Add("password", "contraseña excede el tamaño máximo permitido")
 		}

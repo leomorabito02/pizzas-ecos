@@ -13,11 +13,18 @@ import (
 // DataController handles initial bootstrap data, event settings, and administrative reset endpoints.
 type DataController struct {
 	dataService service.DataService
+	audit       *AuditRecorder
 }
 
 // NewDataController constructs a DataController.
 func NewDataController(dataService service.DataService) *DataController {
 	return &DataController{dataService: dataService}
+}
+
+// WithAudit attaches an AuditRecorder to log config changes and database resets.
+func (c *DataController) WithAudit(audit *AuditRecorder) *DataController {
+	c.audit = audit
+	return c
 }
 
 // GetInitialData handles GET /api/v1/data.
@@ -64,6 +71,10 @@ func (c *DataController) UpdateConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	c.audit.Record(r, "CONFIG_UPDATE", "configuracion", "evento", map[string]interface{}{
+		"fecha_entrega": cfg.FechaEntrega,
+		"lugar_retiro":  cfg.LugarRetiro,
+	}, "ok")
 	logger.Info("Event config updated", map[string]interface{}{
 		"fecha_entrega": cfg.FechaEntrega,
 		"lugar_retiro":  cfg.LugarRetiro,
@@ -84,6 +95,9 @@ func (c *DataController) ClearDatabase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	c.audit.Record(r, "CLEAR_DATABASE", "sistema", "operacional", map[string]interface{}{
+		"actor": actor,
+	}, "ok")
 	logger.Info("Operational database cleared", map[string]interface{}{"actor": actor})
 	domain.WriteSuccess(w, http.StatusOK, map[string]interface{}{"status": "cleared"}, "Base de datos limpiada exitosamente")
 }

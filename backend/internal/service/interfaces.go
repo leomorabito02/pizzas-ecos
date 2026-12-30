@@ -35,8 +35,15 @@ type VendorService interface {
 type UserService interface {
 	ListUsers(ctx context.Context) ([]domain.User, error)
 	CreateUser(ctx context.Context, username, password, role string) (int, error)
-	UpdateUser(ctx context.Context, id int, username, password, role string) error
-	DeleteUser(ctx context.Context, id int) error
+	UpdateUser(ctx context.Context, actorID, id int, username, password, role string, activo *bool) error
+	SetUserActive(ctx context.Context, actorID, id int, activo bool) error
+	DeleteUser(ctx context.Context, actorID, id int) error
+}
+
+// AuditService defines persistence and query operations for audit logs.
+type AuditService interface {
+	Record(ctx context.Context, entry *domain.AuditLog)
+	ListLogs(ctx context.Context, filter domain.AuditLogFilter) ([]domain.AuditLog, error)
 }
 
 // AuthService defines authentication and token issuance operations.

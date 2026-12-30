@@ -3,7 +3,7 @@ import { StorageService } from './storage.js';
 import { HttpClient } from './http-client.js';
 import { AuthService } from './auth-service.js';
 import { VendorSessionService } from './vendor-session.js';
-import { AuthApi, DataApi, SalesApi, ProductsApi, VendorsApi, UsersApi, DonationsApi } from '../api/endpoints.js';
+import { AuthApi, DataApi, SalesApi, ProductsApi, VendorsApi, UsersApi, DonationsApi, AuditApi } from '../api/endpoints.js';
 
 /**
  * Lightweight DI Composition Root.
@@ -29,6 +29,7 @@ export function createAppContainer(overrides = {}) {
     const vendorsApi = overrides.vendorsApi || new VendorsApi(http, config);
     const usersApi = overrides.usersApi || new UsersApi(http);
     const donationsApi = overrides.donationsApi || new DonationsApi(http, config);
+    const auditApi = overrides.auditApi || new AuditApi(http);
 
     const auth = overrides.auth || new AuthService({ authApi, storage, navigate });
     const vendorSession = overrides.vendorSession || new VendorSessionService({ storage });
@@ -46,7 +47,8 @@ export function createAppContainer(overrides = {}) {
             products: productsApi,
             vendors: vendorsApi,
             users: usersApi,
-            donations: donationsApi
+            donations: donationsApi,
+            audit: auditApi
         })
     });
 }

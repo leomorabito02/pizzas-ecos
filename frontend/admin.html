@@ -38,7 +38,8 @@
                 <li><a class="menu-link" data-section="productos"><span class="material-symbols-outlined">local_pizza</span> Productos</a></li>
                 <li><a class="menu-link" data-section="vendedores"><span class="material-symbols-outlined">badge</span> Vendedores</a></li>
                 <li><a class="menu-link" data-section="donaciones"><span class="material-symbols-outlined">volunteer_activism</span> Donaciones</a></li>
-                <li><a class="menu-link" data-section="usuarios"><span class="material-symbols-outlined">group</span> Usuarios</a></li>
+                <li data-superadmin-only="true"><a class="menu-link" data-section="usuarios"><span class="material-symbols-outlined">group</span> Usuarios</a></li>
+                <li data-superadmin-only="true"><a class="menu-link" data-section="auditoria"><span class="material-symbols-outlined">history</span> Auditoría</a></li>
                 <li><a class="menu-link" data-section="configuracion"><span class="material-symbols-outlined">event_available</span> Configuración</a></li>
                 <li style="margin-top: 30px; border-top: 1px solid var(--md-sys-color-outline-variant); padding-top: 20px;">
                     <a href="index.html"><span class="material-symbols-outlined">edit_note</span> Ir al Formulario</a>
@@ -92,9 +93,9 @@
                     </div>
                 </div>
 
-                <div class="card danger-zone">
+                <div class="card danger-zone" data-superadmin-only="true">
                     <h3><span class="material-symbols-outlined" style="vertical-align: middle; color: #F44336; margin-right: 8px;">warning</span>Zona de Peligro</h3>
-                    <p style="margin-bottom: 15px; color: #666;">Esta acción eliminará todos los datos de la aplicación (ventas, productos, vendedores, clientes) pero mantendrá los usuarios.</p>
+                    <p style="margin-bottom: 15px; color: #666;">Esta acción eliminará todos los datos operativos (ventas, donaciones, productos, vendedores, clientes) pero mantendrá los usuarios y la auditoría.</p>
                     <button id="clearDatabaseBtn" class="btn-danger"><span class="material-symbols-outlined">delete_forever</span> Limpiar Base de Datos</button>
                 </div>
             </div>
@@ -239,9 +240,9 @@
                 </div>
             </div>
 
-            <div id="usuarios" class="content-section">
+            <div id="usuarios" class="content-section" data-superadmin-only="true">
                 <div class="card">
-                    <h3>Crear Nuevo Usuario</h3>
+                    <h3>Crear Nuevo Administrador</h3>
                     <form id="usuarioForm">
                         <div class="form-row">
                             <div class="form-group">
@@ -251,19 +252,88 @@
                             </div>
                             <div class="form-group">
                                 <label for="newUsuarioPassword">Contraseña <span class="required">*</span></label>
-                                <input type="password" id="newUsuarioPassword" placeholder="Mín. 4 caracteres" required>
-                                <small class="form-hint">Mínimo 4 caracteres para seguridad</small>
+                                <input type="password" id="newUsuarioPassword" placeholder="Mín. 8 caracteres" required>
+                                <small class="form-hint">Mínimo 8 caracteres para seguridad</small>
+                            </div>
+                            <div class="form-group">
+                                <label for="newUsuarioRol">Rol <span class="required">*</span></label>
+                                <select id="newUsuarioRol">
+                                    <option value="admin" selected>Admin (gestión diaria)</option>
+                                    <option value="superadmin">Superadmin (control total)</option>
+                                </select>
+                                <small class="form-hint">Solo Superadmin gestiona usuarios y auditoría</small>
                             </div>
                         </div>
                         <div id="usuarioFormError" class="error-message"></div>
-                        <button type="submit" class="btn-submit">Crear Admin</button>
+                        <button type="submit" class="btn-submit">Crear Administrador</button>
                     </form>
                 </div>
 
                 <div class="card">
-                    <h3>Usuarios Existentes</h3>
+                    <h3>Administradores Existentes</h3>
                     <div id="usuariosTableContainer">
                         <p class="no-data">Cargando usuarios...</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Auditoría / Logs Section -->
+            <div id="auditoria" class="content-section" data-superadmin-only="true">
+                <div class="card">
+                    <h3>Registro de Auditoría</h3>
+                    <div class="audit-filters">
+                        <div class="form-group">
+                            <label for="auditFilterAccion">Acción</label>
+                            <select id="auditFilterAccion">
+                                <option value="">Todas</option>
+                                <option value="LOGIN_SUCCESS">Inicio de sesión</option>
+                                <option value="LOGIN_FAILED">Intento fallido de login</option>
+                                <option value="LOGOUT">Cierre de sesión</option>
+                                <option value="USER_CREATE">Crear usuario</option>
+                                <option value="USER_UPDATE">Editar usuario</option>
+                                <option value="USER_STATUS_CHANGE">Activar/Desactivar usuario</option>
+                                <option value="USER_DELETE">Eliminar usuario</option>
+                                <option value="PRODUCT_CREATE">Crear producto</option>
+                                <option value="PRODUCT_UPDATE">Editar producto</option>
+                                <option value="PRODUCT_DELETE">Eliminar producto</option>
+                                <option value="VENDOR_CREATE">Crear vendedor</option>
+                                <option value="VENDOR_UPDATE">Editar vendedor</option>
+                                <option value="VENDOR_DELETE">Eliminar vendedor</option>
+                                <option value="SALE_CREATE">Crear venta</option>
+                                <option value="SALE_UPDATE">Editar venta</option>
+                                <option value="DONATION_CREATE">Registrar donación</option>
+                                <option value="DONATION_DELETE">Eliminar donación</option>
+                                <option value="CONFIG_UPDATE">Editar configuración</option>
+                                <option value="CLEAR_DATABASE">Limpiar base de datos</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="auditFilterEntidad">Entidad</label>
+                            <select id="auditFilterEntidad">
+                                <option value="">Todas</option>
+                                <option value="auth">Sesión (auth)</option>
+                                <option value="usuario">Usuarios</option>
+                                <option value="producto">Productos</option>
+                                <option value="vendedor">Vendedores</option>
+                                <option value="venta">Ventas</option>
+                                <option value="donacion">Donaciones</option>
+                                <option value="configuracion">Configuración</option>
+                                <option value="sistema">Sistema</option>
+                            </select>
+                        </div>
+                        <div class="form-group audit-filter-actions">
+                            <button type="button" id="btnRefreshAudit" class="btn-submit">Actualizar</button>
+                        </div>
+                    </div>
+
+                    <div id="auditLogsTableContainer">
+                        <p class="no-data">Cargando registros de auditoría...</p>
+                    </div>
+
+                    <div class="audit-pagination">
+                        <button type="button" id="btnPrevAuditPage" class="btn-cancel">&laquo; Anterior</button>
+                        <span id="currentAuditPageDisplay">Página 1</span>
+                        <button type="button" id="btnNextAuditPage" class="btn-cancel">Siguiente &raquo;</button>
                     </div>
                 </div>
             </div>
@@ -321,9 +391,17 @@
                     </div>
                     
                     <div class="form-group">
+                        <label for="editUsuarioRol">Rol <span class="required">*</span></label>
+                        <select id="editUsuarioRol" required>
+                            <option value="admin">Admin (gestión diaria)</option>
+                            <option value="superadmin">Superadmin (control total)</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
                         <label for="editUsuarioPassword">Contraseña <span class="optional">(opcional)</span></label>
                         <input type="password" id="editUsuarioPassword" placeholder="Dejar vacío para no cambiar">
-                        <small class="form-hint">Si la cambias, debe tener al menos 4 caracteres</small>
+                        <small class="form-hint">Si la cambias, debe tener al menos 8 caracteres</small>
                     </div>
 
                     <div id="editUsuarioError" class="error-message"></div>

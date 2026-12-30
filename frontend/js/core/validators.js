@@ -52,8 +52,8 @@ export function validateUserInput({ username, password, requirePassword = true }
         return 'El usuario no puede contener espacios.';
     }
     if (requirePassword || (password && password.length > 0)) {
-        if (!password || password.length < 4) {
-            return 'La contraseña debe tener al menos 4 caracteres.';
+        if (!password || password.length < 8) {
+            return 'La contraseña debe tener al menos 8 caracteres.';
         }
         if (new TextEncoder().encode(password).length > 72) {
             return 'La contraseña excede el tamaño máximo permitido.';

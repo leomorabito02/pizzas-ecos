@@ -182,6 +182,21 @@ type UpdateUserRequest struct {
 	Username string `json:"username"`
 	Password string `json:"password,omitempty"`
 	Rol      string `json:"rol"`
+	Activo   *bool  `json:"activo,omitempty"`
+}
+
+// SetUserStatusRequest represents payload to activate or deactivate a user account.
+type SetUserStatusRequest struct {
+	Activo bool `json:"activo"`
+}
+
+// AuditLogFilter holds query parameters for filtering and paginating audit logs.
+type AuditLogFilter struct {
+	UsuarioID int
+	Accion    string
+	Entidad   string
+	Limit     int
+	Offset    int
 }
 
 // ---- Vendor & Product DTOs ----

@@ -28,9 +28,9 @@ export function initLoginPage(container = createAppContainer()) {
         successMsg.classList.add('show');
     }
 
-    // Redirect immediately if a valid HttpOnly admin session is already active.
+    // Redirect immediately if a valid HttpOnly admin/superadmin session is already active.
     auth.fetchCurrentUser().then((user) => {
-        if (user && user.rol === 'admin') {
+        if (user && (user.rol === 'admin' || user.rol === 'superadmin')) {
             window.location.href = 'admin.html';
         }
     });

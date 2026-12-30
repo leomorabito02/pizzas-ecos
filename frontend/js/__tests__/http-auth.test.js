@@ -3,7 +3,7 @@ import { createConfig } from '../core/config.js';
 import { StorageService } from '../core/storage.js';
 import { HttpClient } from '../core/http-client.js';
 import { AuthService } from '../core/auth-service.js';
-import { AuthApi, DonationsApi, SalesApi } from '../api/endpoints.js';
+import { AuditApi, AuthApi, DonationsApi, SalesApi } from '../api/endpoints.js';
 
 function createMemoryStorage() {
     const map = new Map();
@@ -123,5 +123,29 @@ describe('HttpClient & AuthService', () => {
             expect.objectContaining({ method: 'POST' })
         );
         expect(storage.getCache('stats:10:1')).toBeNull();
+    });
+
+    test('AuthService.requireAdmin accepts superadmin and AuditApi.list builds filter query', async () => {
+        // Arrange
+        const fetchMock = jest.fn()
+            .mockResolvedValueOnce(mockJsonResponse({ status: 200, data: { id: 1, username: 'boss', rol: 'superadmin' } }))
+            .mockResolvedValueOnce(mockJsonResponse({ status: 200, data: [] }));
+        const navigate = jest.fn();
+        const storage = new StorageService({ local: createMemoryStorage(), session: createMemoryStorage() });
+        const client = new HttpClient({ config: createConfig(), storage, fetchImpl: fetchMock });
+        const auth = new AuthService({ authApi: new AuthApi(client), storage, navigate });
+        const auditApi = new AuditApi(client);
+
+        // Act
+        const user = await auth.requireAdmin();
+        await auditApi.list({ accion: 'LOGIN_SUCCESS', entidad: 'auth', limit: 20, page: 1 });
+
+        // Assert
+        expect(user?.rol).toBe('superadmin');
+        expect(navigate).not.toHaveBeenCalled();
+        expect(fetchMock).toHaveBeenLastCalledWith(
+            '/api/v1/audit-logs?limit=20&page=1&accion=LOGIN_SUCCESS&entidad=auth',
+            expect.objectContaining({ method: 'GET' })
+        );
     });
 });

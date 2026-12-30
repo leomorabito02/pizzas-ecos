@@ -2,6 +2,7 @@ package controller
 
 import (
 	"net/http"
+	"strconv"
 
 	"pizzas-ecos/internal/domain"
 	"pizzas-ecos/internal/logger"
@@ -12,11 +13,18 @@ import (
 // VendorController handles HTTP requests for sales vendors.
 type VendorController struct {
 	vendorService service.VendorService
+	audit         *AuditRecorder
 }
 
 // NewVendorController constructs a VendorController.
 func NewVendorController(vendorService service.VendorService) *VendorController {
 	return &VendorController{vendorService: vendorService}
+}
+
+// WithAudit attaches an AuditRecorder to log vendor mutations.
+func (c *VendorController) WithAudit(audit *AuditRecorder) *VendorController {
+	c.audit = audit
+	return c
 }
 
 // List handles GET /api/v1/vendedores.
@@ -53,6 +61,9 @@ func (c *VendorController) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	c.audit.Record(r, "VENDOR_CREATE", "vendedor", strconv.FormatInt(id, 10), map[string]interface{}{
+		"nombre": req.Nombre,
+	}, "ok")
 	logger.Info("Vendor created", map[string]interface{}{"vendedor_id": id})
 	domain.WriteSuccess(w, http.StatusCreated, map[string]interface{}{"id": id}, "Vendedor creado")
 }
@@ -82,6 +93,9 @@ func (c *VendorController) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	c.audit.Record(r, "VENDOR_UPDATE", "vendedor", strconv.Itoa(id), map[string]interface{}{
+		"nombre": req.Nombre,
+	}, "ok")
 	logger.Info("Vendor updated", map[string]interface{}{"vendedor_id": id})
 	domain.WriteSuccess(w, http.StatusOK, map[string]interface{}{"id": id}, "Vendedor actualizado")
 }
@@ -100,6 +114,7 @@ func (c *VendorController) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	c.audit.Record(r, "VENDOR_DELETE", "vendedor", strconv.Itoa(id), nil, "ok")
 	logger.Info("Vendor deleted", map[string]interface{}{"vendedor_id": id})
 	domain.WriteSuccess(w, http.StatusOK, map[string]interface{}{"id": id}, "Vendedor eliminado")
 }

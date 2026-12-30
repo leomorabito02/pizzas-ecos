@@ -5,12 +5,79 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 
 	"pizzas-ecos/internal/domain"
+	"pizzas-ecos/internal/middleware"
+	"pizzas-ecos/internal/service"
 	"pizzas-ecos/internal/validator"
 )
+
+// AuditRecorder bridges HTTP request metadata with AuditService for consistent audit entries.
+type AuditRecorder struct {
+	auditService   service.AuditService
+	trustedProxies []netip.Prefix
+}
+
+// NewAuditRecorder constructs an AuditRecorder.
+func NewAuditRecorder(auditService service.AuditService, trustedProxies []netip.Prefix) *AuditRecorder {
+	return &AuditRecorder{
+		auditService:   auditService,
+		trustedProxies: trustedProxies,
+	}
+}
+
+// Record stores an audit log inferring the actor from authenticated JWT claims when present.
+func (a *AuditRecorder) Record(r *http.Request, action, entity, entityID string, details map[string]interface{}, result string) {
+	if a == nil || a.auditService == nil {
+		return
+	}
+
+	var userID *int
+	username := "publico"
+	rol := "publico"
+	if claims, ok := middleware.AuthUserFromContext(r.Context()); ok {
+		if claims.UserID > 0 {
+			uid := claims.UserID
+			userID = &uid
+		}
+		if claims.Username != "" {
+			username = claims.Username
+		}
+		if claims.Rol != "" {
+			rol = claims.Rol
+		}
+	}
+
+	a.RecordWithActor(r, userID, username, rol, action, entity, entityID, details, result)
+}
+
+// RecordWithActor stores an audit log with explicit actor metadata (used for login/public flows).
+func (a *AuditRecorder) RecordWithActor(r *http.Request, userID *int, username, rol, action, entity, entityID string, details map[string]interface{}, result string) {
+	if a == nil || a.auditService == nil {
+		return
+	}
+
+	ua := strings.TrimSpace(r.Header.Get("User-Agent"))
+	if len(ua) > 300 {
+		ua = ua[:300]
+	}
+
+	a.auditService.Record(r.Context(), &domain.AuditLog{
+		UsuarioID: userID,
+		Username:  username,
+		Rol:       rol,
+		Accion:    action,
+		Entidad:   entity,
+		EntidadID: entityID,
+		Detalles:  details,
+		IP:        middleware.ExtractClientIP(r, a.trustedProxies),
+		UserAgent: ua,
+		Resultado: result,
+	})
+}
 
 // decodeJSONStrict decodes a single JSON object rejecting unknown fields and oversized payloads.
 func decodeJSONStrict(w http.ResponseWriter, r *http.Request, dst interface{}) bool {
@@ -66,7 +133,11 @@ func writeServiceError(w http.ResponseWriter, err error, fallbackMsg string) {
 	case errors.Is(err, domain.ErrUnauthorized):
 		domain.WriteError(w, domain.APIErrUnauthorized, "Usuario o contraseña incorrectos")
 	case errors.Is(err, domain.ErrForbidden):
-		domain.WriteError(w, domain.APIErrForbidden, "Acceso denegado")
+		msg := strings.TrimPrefix(err.Error(), domain.ErrForbidden.Error()+": ")
+		if msg == "" || msg == domain.ErrForbidden.Error() {
+			msg = "Acceso denegado"
+		}
+		domain.WriteError(w, domain.APIErrForbidden, msg)
 	default:
 		domain.WriteError(w, domain.APIErrServerError, fallbackMsg)
 	}

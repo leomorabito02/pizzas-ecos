@@ -2,6 +2,7 @@ package controller
 
 import (
 	"net/http"
+	"strconv"
 
 	"pizzas-ecos/internal/domain"
 	"pizzas-ecos/internal/logger"
@@ -12,11 +13,18 @@ import (
 // ProductController handles HTTP requests for products and combos.
 type ProductController struct {
 	productService service.ProductService
+	audit          *AuditRecorder
 }
 
 // NewProductController constructs a ProductController.
 func NewProductController(productService service.ProductService) *ProductController {
 	return &ProductController{productService: productService}
+}
+
+// WithAudit attaches an AuditRecorder to log product mutations.
+func (c *ProductController) WithAudit(audit *AuditRecorder) *ProductController {
+	c.audit = audit
+	return c
 }
 
 // List handles GET /api/v1/productos.
@@ -53,6 +61,11 @@ func (c *ProductController) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	c.audit.Record(r, "PRODUCT_CREATE", "producto", strconv.FormatInt(id, 10), map[string]interface{}{
+		"tipo_pizza": req.TipoPizza,
+		"precio":     req.Precio,
+		"es_combo":   req.EsCombo,
+	}, "ok")
 	logger.Info("Product created", map[string]interface{}{"producto_id": id})
 	domain.WriteSuccess(w, http.StatusCreated, map[string]interface{}{"id": id}, "Producto creado")
 }
@@ -82,6 +95,11 @@ func (c *ProductController) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	c.audit.Record(r, "PRODUCT_UPDATE", "producto", strconv.Itoa(id), map[string]interface{}{
+		"tipo_pizza": req.TipoPizza,
+		"precio":     req.Precio,
+		"es_combo":   req.EsCombo,
+	}, "ok")
 	logger.Info("Product updated", map[string]interface{}{"producto_id": id})
 	domain.WriteSuccess(w, http.StatusOK, map[string]interface{}{"id": id}, "Producto actualizado")
 }
@@ -100,6 +118,7 @@ func (c *ProductController) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	c.audit.Record(r, "PRODUCT_DELETE", "producto", strconv.Itoa(id), nil, "ok")
 	logger.Info("Product deleted", map[string]interface{}{"producto_id": id})
 	domain.WriteSuccess(w, http.StatusOK, map[string]interface{}{"id": id}, "Producto eliminado")
 }

@@ -66,11 +66,22 @@ type CustomerRepository interface {
 // UserRepository handles persistence for encrypted users and password hashes.
 type UserRepository interface {
 	List(ctx context.Context) ([]domain.User, error)
+	GetByID(ctx context.Context, id int) (*domain.User, error)
 	GetByUsername(ctx context.Context, username string) (user *domain.User, passwordHash string, err error)
 	ExistsByUsername(ctx context.Context, username string) (bool, error)
+	IsActive(ctx context.Context, id int) (bool, error)
+	CountActiveByRole(ctx context.Context, role string) (int, error)
+	UpdateLastLogin(ctx context.Context, id int) error
 	Create(ctx context.Context, username, passwordHash, role string) (int, error)
-	Update(ctx context.Context, id int, username, passwordHash, role string) error
+	Update(ctx context.Context, id int, username, passwordHash, role string, activo *bool) error
+	SetActive(ctx context.Context, id int, activo bool) error
 	Delete(ctx context.Context, id int) error
+}
+
+// AuditRepository handles persistence and querying of immutable audit logs.
+type AuditRepository interface {
+	Record(ctx context.Context, entry *domain.AuditLog) error
+	List(ctx context.Context, filter domain.AuditLogFilter) ([]domain.AuditLog, error)
 }
 
 // AdminRepository handles administrative maintenance operations.

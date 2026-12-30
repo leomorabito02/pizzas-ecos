@@ -166,3 +166,26 @@ func TestSanitizeAndValidateCreateDonation(t *testing.T) {
 		t.Errorf("expected >=3 validation errors, got %d (%s)", len(resInvalid.Errors), resInvalid.Message())
 	}
 }
+
+func TestSanitizeAndValidateCreateUser_Enforces8CharPasswordAndRoles(t *testing.T) {
+	// Arrange: valid superadmin with 8+ char password
+	valid := &domain.CreateUserRequest{
+		Username: "leo_admin",
+		Password: "Password123!",
+		Rol:      "SUPERADMIN",
+	}
+	if res := SanitizeAndValidateCreateUser(valid); !res.IsValid() || valid.Rol != "superadmin" {
+		t.Fatalf("expected valid superadmin, got %s (rol=%s)", res.Message(), valid.Rol)
+	}
+
+	// Arrange: weak password (<8 chars) & invalid role
+	invalid := &domain.CreateUserRequest{
+		Username: "usr",
+		Password: "1234",
+		Rol:      "owner",
+	}
+	res := SanitizeAndValidateCreateUser(invalid)
+	if res.IsValid() || len(res.Errors) < 2 {
+		t.Errorf("expected password + role validation errors, got %d (%s)", len(res.Errors), res.Message())
+	}
+}

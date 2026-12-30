@@ -37,9 +37,13 @@ export class AuthService {
         }
     }
 
+    static isAdminRole(rol) {
+        return rol === 'admin' || rol === 'superadmin';
+    }
+
     async requireAdmin() {
         const user = await this.fetchCurrentUser();
-        if (!user || user.rol !== 'admin') {
+        if (!user || !AuthService.isAdminRole(user.rol)) {
             this._navigate('login.html');
             return null;
         }

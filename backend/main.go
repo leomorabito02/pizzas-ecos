@@ -67,6 +67,7 @@ func main() {
 	adminRepo := repository.NewPostgresAdminRepository(db, cfg.QueryTimeout)
 	configRepo := repository.NewPostgresConfigRepository(db, cfg.QueryTimeout)
 	donationRepo := repository.NewPostgresDonationRepository(db, cryptoSvc, cfg.QueryTimeout)
+	auditRepo := repository.NewPostgresAuditRepository(db, cfg.QueryTimeout)
 
 	// Services
 	saleSvc := service.NewSaleService(txManager, saleRepo, productRepo, vendorRepo, customerRepo, donationRepo)
@@ -76,6 +77,8 @@ func main() {
 	authSvc := service.NewAuthService(userRepo, jwtManager)
 	dataSvc := service.NewDataService(txManager, vendorRepo, customerRepo, productRepo, adminRepo, configRepo)
 	donationSvc := service.NewDonationService(donationRepo)
+	auditSvc := service.NewAuditService(auditRepo)
+	auditRec := controller.NewAuditRecorder(auditSvc, cfg.TrustedProxies)
 
 	// Rate limiters
 	globalLimiter := middleware.NewRateLimiter(globalRateLimit, globalRateWindow, globalBlockDuration, maxRateLimiterEntries)
@@ -86,19 +89,21 @@ func main() {
 
 	// Router & Controllers
 	handler := router.New(router.Dependencies{
-		SaleCtrl:       controller.NewSaleController(saleSvc),
-		ProductCtrl:    controller.NewProductController(productSvc),
-		VendorCtrl:     controller.NewVendorController(vendorSvc),
-		UserCtrl:       controller.NewUserController(userSvc),
-		AuthCtrl:       controller.NewAuthController(authSvc),
-		DataCtrl:       controller.NewDataController(dataSvc),
-		DonationCtrl:   controller.NewDonationController(donationSvc),
-		JWTManager:     jwtManager,
-		GlobalLimiter:  globalLimiter,
-		LoginLimiter:   loginLimiter,
-		AllowedOrigins: cfg.CORSAllowedOrigins,
-		TrustedProxies: cfg.TrustedProxies,
-		MaxBodyBytes:   maxBodyBytes,
+		SaleCtrl:          controller.NewSaleController(saleSvc).WithAudit(auditRec),
+		ProductCtrl:       controller.NewProductController(productSvc).WithAudit(auditRec),
+		VendorCtrl:        controller.NewVendorController(vendorSvc).WithAudit(auditRec),
+		UserCtrl:          controller.NewUserController(userSvc).WithAudit(auditRec),
+		AuthCtrl:          controller.NewAuthController(authSvc).WithAudit(auditRec).WithActiveChecker(userRepo),
+		DataCtrl:          controller.NewDataController(dataSvc).WithAudit(auditRec),
+		DonationCtrl:      controller.NewDonationController(donationSvc).WithAudit(auditRec),
+		AuditCtrl:         controller.NewAuditController(auditSvc),
+		JWTManager:        jwtManager,
+		ActiveUserChecker: userRepo,
+		GlobalLimiter:     globalLimiter,
+		LoginLimiter:      loginLimiter,
+		AllowedOrigins:    cfg.CORSAllowedOrigins,
+		TrustedProxies:    cfg.TrustedProxies,
+		MaxBodyBytes:      maxBodyBytes,
 	})
 
 	server := &http.Server{

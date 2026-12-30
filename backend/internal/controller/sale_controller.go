@@ -14,11 +14,18 @@ import (
 // SaleController handles HTTP requests for sales and sales statistics.
 type SaleController struct {
 	saleService service.SaleService
+	audit       *AuditRecorder
 }
 
 // NewSaleController constructs a SaleController.
 func NewSaleController(saleService service.SaleService) *SaleController {
 	return &SaleController{saleService: saleService}
+}
+
+// WithAudit attaches an AuditRecorder to log sale creation and updates.
+func (c *SaleController) WithAudit(audit *AuditRecorder) *SaleController {
+	c.audit = audit
+	return c
 }
 
 // Create handles POST /api/v1/ventas.
@@ -41,6 +48,13 @@ func (c *SaleController) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	c.audit.Record(r, "SALE_CREATE", "venta", strconv.Itoa(saleID), map[string]interface{}{
+		"vendedor":       req.Vendedor,
+		"estado":         req.Estado,
+		"payment_method": req.PaymentMethod,
+		"tipo_entrega":   req.TipoEntrega,
+		"items_count":    len(req.Items),
+	}, "ok")
 	logger.Info("Sale created", map[string]interface{}{"venta_id": saleID})
 	domain.WriteSuccess(w, http.StatusCreated, map[string]interface{}{"id": saleID}, "Venta creada")
 }
@@ -70,6 +84,15 @@ func (c *SaleController) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	details := map[string]interface{}{
+		"estado":         req.Estado,
+		"payment_method": req.PaymentMethod,
+		"tipo_entrega":   req.TipoEntrega,
+	}
+	if req.VendedorID != nil {
+		details["vendedor_id"] = *req.VendedorID
+	}
+	c.audit.Record(r, "SALE_UPDATE", "venta", strconv.Itoa(saleID), details, "ok")
 	logger.Info("Sale updated", map[string]interface{}{"venta_id": saleID})
 	domain.WriteSuccess(w, http.StatusOK, map[string]interface{}{"id": saleID}, "Venta actualizada")
 }

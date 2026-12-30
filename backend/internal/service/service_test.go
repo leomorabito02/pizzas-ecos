@@ -132,25 +132,51 @@ func (m *mockCustomerRepo) Create(ctx context.Context, name string, phone *int) 
 func (m *mockCustomerRepo) UpdatePhone(ctx context.Context, id int, phone *int) error { return nil }
 
 type mockUserRepo struct {
-	user *domain.User
-	hash string
-	err  error
+	user             *domain.User
+	hash             string
+	err              error
+	activeSuperCount int
+	deletedID        int
+	lastLoginUpdated bool
 }
 
 func (m *mockUserRepo) List(ctx context.Context) ([]domain.User, error) { return nil, nil }
+func (m *mockUserRepo) GetByID(ctx context.Context, id int) (*domain.User, error) {
+	if m.user != nil {
+		return m.user, nil
+	}
+	return nil, domain.ErrNotFound
+}
 func (m *mockUserRepo) GetByUsername(ctx context.Context, username string) (*domain.User, string, error) {
 	return m.user, m.hash, m.err
 }
 func (m *mockUserRepo) ExistsByUsername(ctx context.Context, username string) (bool, error) {
 	return false, nil
 }
+func (m *mockUserRepo) IsActive(ctx context.Context, id int) (bool, error) {
+	if m.user != nil {
+		return m.user.Activo, nil
+	}
+	return false, nil
+}
+func (m *mockUserRepo) CountActiveByRole(ctx context.Context, role string) (int, error) {
+	return m.activeSuperCount, nil
+}
+func (m *mockUserRepo) UpdateLastLogin(ctx context.Context, id int) error {
+	m.lastLoginUpdated = true
+	return nil
+}
 func (m *mockUserRepo) Create(ctx context.Context, username, passwordHash, role string) (int, error) {
 	return 1, nil
 }
-func (m *mockUserRepo) Update(ctx context.Context, id int, username, passwordHash, role string) error {
+func (m *mockUserRepo) Update(ctx context.Context, id int, username, passwordHash, role string, activo *bool) error {
 	return nil
 }
-func (m *mockUserRepo) Delete(ctx context.Context, id int) error { return nil }
+func (m *mockUserRepo) SetActive(ctx context.Context, id int, activo bool) error { return nil }
+func (m *mockUserRepo) Delete(ctx context.Context, id int) error {
+	m.deletedID = id
+	return nil
+}
 
 type mockDonationRepo struct {
 	summary domain.DonationSummary
@@ -229,10 +255,11 @@ func TestAuthService_Login(t *testing.T) {
 	// Arrange
 	hash, _ := security.HashPassword("secret123")
 	jwtMgr, _ := security.NewJWTManager([]byte("super-strong-test-secret-key-32bytes"), "pizzas-ecos", time.Hour)
-	svc := NewAuthService(&mockUserRepo{
-		user: &domain.User{ID: 1, Username: "admin", Rol: "admin"},
+	repo := &mockUserRepo{
+		user: &domain.User{ID: 1, Username: "admin", Rol: "superadmin", Activo: true},
 		hash: hash,
-	}, jwtMgr)
+	}
+	svc := NewAuthService(repo, jwtMgr)
 
 	// Act: valid password
 	resp, err := svc.Login(context.Background(), "admin", "secret123")
@@ -244,10 +271,47 @@ func TestAuthService_Login(t *testing.T) {
 	if resp.Token == "" || resp.User.Username != "admin" {
 		t.Errorf("unexpected login response: %+v", resp)
 	}
+	if !repo.lastLoginUpdated {
+		t.Error("expected UpdateLastLogin to be called on successful login")
+	}
 
 	// Act: invalid password
 	if _, err := svc.Login(context.Background(), "admin", "wrongpass"); !errors.Is(err, domain.ErrUnauthorized) {
 		t.Errorf("expected ErrUnauthorized for wrong password, got %v", err)
+	}
+
+	// Act: inactive user must be blocked
+	repo.user.Activo = false
+	if _, err := svc.Login(context.Background(), "admin", "secret123"); !errors.Is(err, domain.ErrForbidden) {
+		t.Errorf("expected ErrForbidden for inactive user, got %v", err)
+	}
+}
+
+func TestUserService_SuperadminControls(t *testing.T) {
+	// Arrange
+	repo := &mockUserRepo{
+		user:             &domain.User{ID: 2, Username: "boss2", Rol: "superadmin", Activo: true},
+		activeSuperCount: 1,
+	}
+	svc := NewUserService(repo)
+
+	// Act & Assert: cannot delete self
+	if err := svc.DeleteUser(context.Background(), 2, 2); !errors.Is(err, domain.ErrValidation) {
+		t.Errorf("expected ErrValidation when deleting self, got %v", err)
+	}
+
+	// Act & Assert: cannot delete the last active superadmin
+	if err := svc.DeleteUser(context.Background(), 1, 2); !errors.Is(err, domain.ErrValidation) {
+		t.Errorf("expected ErrValidation when deleting last active superadmin, got %v", err)
+	}
+
+	// Act & Assert: superadmins CAN delete each other when another active superadmin remains
+	repo.activeSuperCount = 2
+	if err := svc.DeleteUser(context.Background(), 1, 2); err != nil {
+		t.Fatalf("expected superadmin deletion to succeed when >=2 active superadmins, got %v", err)
+	}
+	if repo.deletedID != 2 {
+		t.Errorf("deletedID = %d, want 2", repo.deletedID)
 	}
 }
 

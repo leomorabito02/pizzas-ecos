@@ -237,6 +237,14 @@ export class UsersApi {
         });
     }
 
+    setStatus(id, activo) {
+        return this._http.request(`/usuarios/${encodeURIComponent(id)}/estado`, {
+            method: 'PUT',
+            body: JSON.stringify({ activo }),
+            invalidatePrefixes: []
+        });
+    }
+
     delete(id) {
         return this._http.request(`/usuarios/${encodeURIComponent(id)}`, {
             method: 'DELETE',
@@ -274,5 +282,21 @@ export class DonationsApi {
             method: 'DELETE',
             invalidatePrefixes: ['stats:', 'donations:']
         });
+    }
+}
+
+export class AuditApi {
+    constructor(http) {
+        this._http = http;
+    }
+
+    list({ usuarioId = '', accion = '', entidad = '', limit = 20, page = 1 } = {}) {
+        const params = new URLSearchParams();
+        params.set('limit', String(limit));
+        params.set('page', String(page));
+        if (usuarioId) params.set('usuario_id', String(usuarioId));
+        if (accion) params.set('accion', accion);
+        if (entidad) params.set('entidad', entidad);
+        return this._http.request(`/audit-logs?${params.toString()}`);
     }
 }

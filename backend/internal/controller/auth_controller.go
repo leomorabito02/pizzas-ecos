@@ -1,7 +1,9 @@
 package controller
 
 import (
+	"errors"
 	"net/http"
+	"strconv"
 
 	"pizzas-ecos/internal/domain"
 	"pizzas-ecos/internal/logger"
@@ -14,12 +16,26 @@ const sessionCookieMaxAge = 8 * 3600 // 8 hours, matching JWT TTL
 
 // AuthController handles authentication and session lifecycle requests.
 type AuthController struct {
-	authService service.AuthService
+	authService   service.AuthService
+	audit         *AuditRecorder
+	activeChecker middleware.ActiveUserChecker
 }
 
 // NewAuthController constructs an AuthController.
 func NewAuthController(authService service.AuthService) *AuthController {
 	return &AuthController{authService: authService}
+}
+
+// WithAudit attaches an AuditRecorder to record login/logout events.
+func (c *AuthController) WithAudit(audit *AuditRecorder) *AuthController {
+	c.audit = audit
+	return c
+}
+
+// WithActiveChecker attaches a user active-status checker so deactivated accounts lose session on /me.
+func (c *AuthController) WithActiveChecker(checker middleware.ActiveUserChecker) *AuthController {
+	c.activeChecker = checker
+	return c
 }
 
 // Login handles POST /api/v1/auth/login, issuing HttpOnly SameSite=Lax + CSRF cookies.
@@ -37,7 +53,14 @@ func (c *AuthController) Login(w http.ResponseWriter, r *http.Request) {
 
 	resp, err := c.authService.Login(r.Context(), req.Username, req.Password)
 	if err != nil {
-		logger.Warn("Login failed", map[string]interface{}{"reason": "invalid_credentials"})
+		reason := "invalid_credentials"
+		if errors.Is(err, domain.ErrForbidden) {
+			reason = "account_disabled"
+		}
+		logger.Warn("Login failed", map[string]interface{}{"reason": reason})
+		c.audit.RecordWithActor(r, nil, req.Username, "", "LOGIN_FAILED", "auth", "", map[string]interface{}{
+			"reason": reason,
+		}, "error")
 		writeServiceError(w, err, "Error de autenticación")
 		return
 	}
@@ -62,16 +85,27 @@ func (c *AuthController) Login(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteLaxMode,
 	})
 
+	uid := resp.User.ID
+	c.audit.RecordWithActor(r, &uid, resp.User.Username, resp.User.Rol, "LOGIN_SUCCESS", "auth", strconv.Itoa(uid), nil, "ok")
 	logger.Info("Login succeeded", map[string]interface{}{"user_id": resp.User.ID, "rol": resp.User.Rol})
 	domain.WriteSuccess(w, http.StatusOK, resp, "Autenticado")
 }
 
-// Me handles GET /api/v1/auth/me returning the authenticated user (or null when unauthenticated).
+// Me handles GET /api/v1/auth/me returning the authenticated user (or null when unauthenticated/disabled).
 func (c *AuthController) Me(w http.ResponseWriter, r *http.Request) {
 	claims, ok := middleware.AuthUserFromContext(r.Context())
 	if !ok {
 		domain.WriteSuccess(w, http.StatusOK, nil, "")
 		return
+	}
+
+	if c.activeChecker != nil && claims.UserID > 0 {
+		active, err := c.activeChecker.IsActive(r.Context(), claims.UserID)
+		if err != nil || !active {
+			c.clearSessionCookies(w, r)
+			domain.WriteSuccess(w, http.StatusOK, nil, "")
+			return
+		}
 	}
 
 	// Ensure a readable CSRF cookie is present for subsequent cookie-authenticated mutations.
@@ -91,11 +125,21 @@ func (c *AuthController) Me(w http.ResponseWriter, r *http.Request) {
 		ID:       claims.UserID,
 		Username: claims.Username,
 		Rol:      claims.Rol,
+		Activo:   true,
 	}, "")
 }
 
 // Logout handles POST /api/v1/auth/logout clearing auth and CSRF cookies.
 func (c *AuthController) Logout(w http.ResponseWriter, r *http.Request) {
+	if claims, ok := middleware.AuthUserFromContext(r.Context()); ok {
+		uid := claims.UserID
+		c.audit.RecordWithActor(r, &uid, claims.Username, claims.Rol, "LOGOUT", "auth", strconv.Itoa(uid), nil, "ok")
+	}
+	c.clearSessionCookies(w, r)
+	domain.WriteSuccess(w, http.StatusOK, map[string]interface{}{"logged_out": true}, "Sesión cerrada")
+}
+
+func (c *AuthController) clearSessionCookies(w http.ResponseWriter, r *http.Request) {
 	secure := middleware.IsSecureRequest(r)
 	for _, name := range []string{middleware.AuthCookieName, middleware.CSRFCookieName} {
 		http.SetCookie(w, &http.Cookie{
@@ -108,5 +152,4 @@ func (c *AuthController) Logout(w http.ResponseWriter, r *http.Request) {
 			SameSite: http.SameSiteLaxMode,
 		})
 	}
-	domain.WriteSuccess(w, http.StatusOK, map[string]interface{}{"logged_out": true}, "Sesión cerrada")
 }

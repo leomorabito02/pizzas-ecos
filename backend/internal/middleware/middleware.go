@@ -270,6 +270,41 @@ func OptionalAuthMiddleware(jwtManager *security.JWTManager) func(http.Handler) 
 	}
 }
 
+// ActiveUserChecker verifies that an authenticated user still exists and is active.
+type ActiveUserChecker interface {
+	IsActive(ctx context.Context, userID int) (bool, error)
+}
+
+// ActiveUserMiddleware immediately rejects requests whose JWT belongs to a deactivated or deleted user.
+func ActiveUserMiddleware(checker ActiveUserChecker) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if checker == nil {
+				next.ServeHTTP(w, r)
+				return
+			}
+			claims, ok := AuthUserFromContext(r.Context())
+			if !ok {
+				domain.WriteError(w, domain.APIErrUnauthorized, "Autenticación requerida")
+				return
+			}
+			if claims.UserID > 0 {
+				active, err := checker.IsActive(r.Context(), claims.UserID)
+				if err != nil {
+					logger.Error("ActiveUserMiddleware check failed", "AUTH_STATUS_ERROR", map[string]interface{}{"user_id": claims.UserID, "error": err.Error()})
+					domain.WriteError(w, domain.APIErrServerError, "Error verificando sesión")
+					return
+				}
+				if !active {
+					domain.WriteError(w, domain.APIErrUnauthorized, "Sesión revocada o cuenta desactivada")
+					return
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 // RequireRole enforces role-based access control after AuthMiddleware.
 func RequireRole(allowedRoles ...string) func(http.Handler) http.Handler {
 	allowed := make(map[string]bool, len(allowedRoles))

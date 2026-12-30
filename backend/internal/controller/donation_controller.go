@@ -2,6 +2,7 @@ package controller
 
 import (
 	"net/http"
+	"strconv"
 
 	"pizzas-ecos/internal/domain"
 	"pizzas-ecos/internal/logger"
@@ -12,11 +13,18 @@ import (
 // DonationController handles HTTP requests for monetary donations.
 type DonationController struct {
 	donationService service.DonationService
+	audit           *AuditRecorder
 }
 
 // NewDonationController constructs a DonationController.
 func NewDonationController(donationService service.DonationService) *DonationController {
 	return &DonationController{donationService: donationService}
+}
+
+// WithAudit attaches an AuditRecorder to log donation creation and deletion.
+func (c *DonationController) WithAudit(audit *AuditRecorder) *DonationController {
+	c.audit = audit
+	return c
 }
 
 // Create handles POST /api/v1/donaciones.
@@ -39,6 +47,11 @@ func (c *DonationController) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	c.audit.Record(r, "DONATION_CREATE", "donacion", strconv.Itoa(id), map[string]interface{}{
+		"monto":          req.Monto,
+		"payment_method": req.PaymentMethod,
+		"con_nombre":     req.Nombre != "",
+	}, "ok")
 	logger.Info("Donation created", map[string]interface{}{"donacion_id": id, "monto": req.Monto})
 	domain.WriteSuccess(w, http.StatusCreated, map[string]interface{}{"id": id}, "Donación registrada")
 }
@@ -72,6 +85,7 @@ func (c *DonationController) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	c.audit.Record(r, "DONATION_DELETE", "donacion", strconv.Itoa(id), nil, "ok")
 	logger.Info("Donation deleted", map[string]interface{}{"donacion_id": id})
 	domain.WriteSuccess(w, http.StatusOK, map[string]interface{}{"id": id}, "Donación eliminada")
 }

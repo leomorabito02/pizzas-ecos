@@ -8,12 +8,20 @@ export function initAdminPage(container = createAppContainer()) {
     const { api, auth } = container;
 
     const state = {
+        currentUser: null,
         usuariosCache: [],
         productosCache: [],
+        auditLogs: [],
+        auditPage: 1,
+        auditLimit: 20,
         productIdToDelete: null,
         vendedorIdToDelete: null,
         usersListenersBound: false
     };
+
+    function isSuperAdmin() {
+        return state.currentUser?.rol === 'superadmin';
+    }
 
     const adminRoot = document.querySelector('.admin-container');
     const sidebar = document.querySelector('.sidebar');
@@ -49,6 +57,10 @@ export function initAdminPage(container = createAppContainer()) {
     }
 
     function showSection(section) {
+        if ((section === 'usuarios' || section === 'auditoria') && !isSuperAdmin()) {
+            showError('Solo un Superadmin puede acceder a esta sección');
+            return;
+        }
         document.querySelectorAll('.content-section').forEach((s) => s.classList.remove('active'));
         document.getElementById(section)?.classList.add('active');
 
@@ -58,6 +70,7 @@ export function initAdminPage(container = createAppContainer()) {
             vendedores: 'Gestión de Vendedores',
             donaciones: 'Gestión de Donaciones',
             usuarios: 'Gestión de Usuarios',
+            auditoria: 'Auditoría y Logs',
             configuracion: 'Configuración de Entrega'
         };
         const titleEl = document.getElementById('sectionTitle');
@@ -67,6 +80,7 @@ export function initAdminPage(container = createAppContainer()) {
         if (section === 'vendedores') loadVendedores();
         if (section === 'donaciones') loadDonaciones();
         if (section === 'usuarios') loadUsuarios();
+        if (section === 'auditoria') loadAuditLogs();
         if (section === 'configuracion') loadEventConfig();
     }
 
@@ -399,11 +413,24 @@ export function initAdminPage(container = createAppContainer()) {
         }
     }
 
-    // ---- Users (canonical REST /api/v1/usuarios) ----
+    // ---- Users (canonical REST /api/v1/usuarios — superadmin only) ----
+
+    function formatDateTime(iso) {
+        if (!iso) return 'Nunca';
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return '-';
+        return d.toLocaleString('es-AR', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit'
+        });
+    }
 
     async function loadUsuarios() {
         const containerEl = document.getElementById('usuariosTableContainer');
-        renderTableBlockSkeleton(containerEl, 3, 2);
+        renderTableBlockSkeleton(containerEl, 3, 5);
 
         try {
             const resp = await api.users.list();
@@ -416,17 +443,51 @@ export function initAdminPage(container = createAppContainer()) {
                 return;
             }
 
-            const tbody = el('tbody', {}, usuarios.map((u) => el('tr', {}, [
-                el('td', { dataset: { label: 'Usuario' } }, [el('strong', { text: u.username })]),
-                el('td', { dataset: { label: 'Acciones' } }, [
-                    el('button', { type: 'button', className: 'btn-small btn-edit', dataset: { action: 'edit-user', id: u.id }, text: 'Editar' }),
-                    ' ',
-                    el('button', { type: 'button', className: 'btn-small btn-delete', dataset: { action: 'delete-user', id: u.id }, text: 'Eliminar' })
-                ])
-            ])));
+            const tbody = el('tbody', {}, usuarios.map((u) => {
+                const isSelf = state.currentUser && u.id === state.currentUser.id;
+                const isActive = u.activo !== false;
+                const isSuper = u.rol === 'superadmin';
+                const actions = [
+                    el('button', { type: 'button', className: 'btn-small btn-edit', dataset: { action: 'edit-user', id: u.id }, text: 'Editar' })
+                ];
+                if (!isSelf) {
+                    actions.push(
+                        ' ',
+                        el('button', {
+                            type: 'button',
+                            className: `btn-small btn-toggle-status ${isActive ? 'is-active' : 'is-inactive'}`,
+                            dataset: { action: 'toggle-user-status', id: u.id, active: String(!isActive) },
+                            text: isActive ? 'Desactivar' : 'Activar'
+                        }),
+                        ' ',
+                        el('button', { type: 'button', className: 'btn-small btn-delete', dataset: { action: 'delete-user', id: u.id }, text: 'Eliminar' })
+                    );
+                }
+
+                return el('tr', { className: isActive ? '' : 'user-row-inactive' }, [
+                    el('td', { dataset: { label: 'Usuario' } }, [
+                        el('strong', { text: u.username }),
+                        isSelf ? el('span', { className: 'self-tag', text: ' (Vos)' }) : ''
+                    ]),
+                    el('td', { dataset: { label: 'Rol' } }, [
+                        el('span', {
+                            className: `role-badge ${isSuper ? 'role-superadmin' : 'role-admin'}`,
+                            text: isSuper ? 'Superadmin' : 'Admin'
+                        })
+                    ]),
+                    el('td', { dataset: { label: 'Estado' } }, [
+                        el('span', {
+                            className: `status-badge ${isActive ? 'status-active' : 'status-inactive'}`,
+                            text: isActive ? 'Activo' : 'Inactivo'
+                        })
+                    ]),
+                    el('td', { dataset: { label: 'Último ingreso' }, text: formatDateTime(u.last_login_at) }),
+                    el('td', { dataset: { label: 'Acciones' } }, actions)
+                ]);
+            }));
 
             containerEl.appendChild(el('table', { className: 'admin-table' }, [
-                el('thead', {}, [el('tr', {}, ['Usuario', 'Acciones'].map((h) => el('th', { text: h })))]),
+                el('thead', {}, [el('tr', {}, ['Usuario', 'Rol', 'Estado', 'Último ingreso', 'Acciones'].map((h) => el('th', { text: h })))]),
                 tbody
             ]));
         } catch (err) {
@@ -443,6 +504,8 @@ export function initAdminPage(container = createAppContainer()) {
         idInput.value = String(user.id);
         idInput.dataset.rol = user.rol || 'admin';
         document.getElementById('editUsuarioUsername').value = user.username;
+        const rolSelect = document.getElementById('editUsuarioRol');
+        if (rolSelect) rolSelect.value = user.rol === 'superadmin' ? 'superadmin' : 'admin';
         document.getElementById('editUsuarioPassword').value = '';
         document.getElementById('editUsuarioModal')?.classList.remove('hidden');
     }
@@ -452,14 +515,137 @@ export function initAdminPage(container = createAppContainer()) {
         document.getElementById('editUsuarioForm')?.reset();
     }
 
+    async function toggleUserStatus(id, nextActive) {
+        const verb = nextActive ? 'activar' : 'desactivar';
+        if (!window.confirm(`¿Estás seguro de que deseas ${verb} este usuario?`)) return;
+        try {
+            await api.users.setStatus(id, nextActive);
+            showSuccess(nextActive ? 'Usuario activado exitosamente' : 'Usuario desactivado exitosamente');
+            await loadUsuarios();
+        } catch (err) {
+            showError(err.message || `Error al ${verb} usuario`);
+        }
+    }
+
     async function deleteUser(id) {
-        if (!window.confirm('¿Estás seguro de que deseas eliminar este usuario?')) return;
+        if (!window.confirm('¿Estás seguro de que deseas eliminar este usuario? Sus registros de auditoría se conservarán.')) return;
         try {
             await api.users.delete(id);
             showSuccess('Usuario eliminado exitosamente');
             await loadUsuarios();
         } catch (err) {
             showError(err.message || 'Error al eliminar usuario');
+        }
+    }
+
+    // ---- Audit Logs (superadmin only) ----
+
+    const AUDIT_ACTION_LABELS = {
+        LOGIN_SUCCESS: 'Login',
+        LOGIN_FAILED: 'Login fallido',
+        LOGOUT: 'Logout',
+        USER_CREATE: 'Crear usuario',
+        USER_UPDATE: 'Editar usuario',
+        USER_STATUS_CHANGE: 'Estado usuario',
+        USER_DELETE: 'Eliminar usuario',
+        PRODUCT_CREATE: 'Crear producto',
+        PRODUCT_UPDATE: 'Editar producto',
+        PRODUCT_DELETE: 'Eliminar producto',
+        VENDOR_CREATE: 'Crear vendedor',
+        VENDOR_UPDATE: 'Editar vendedor',
+        VENDOR_DELETE: 'Eliminar vendedor',
+        SALE_CREATE: 'Crear venta',
+        SALE_UPDATE: 'Editar venta',
+        DONATION_CREATE: 'Nueva donación',
+        DONATION_DELETE: 'Eliminar donación',
+        CONFIG_UPDATE: 'Editar config',
+        CLEAR_DATABASE: 'Limpiar BD'
+    };
+
+    function getAuditActionVariant(accion) {
+        if (!accion) return 'neutral';
+        if (accion.includes('DELETE') || accion === 'LOGIN_FAILED' || accion === 'CLEAR_DATABASE') return 'danger';
+        if (accion.includes('CREATE') || accion === 'LOGIN_SUCCESS') return 'success';
+        return 'info';
+    }
+
+    function formatAuditDetails(detalles) {
+        if (!detalles || typeof detalles !== 'object') return '-';
+        const parts = Object.entries(detalles)
+            .filter(([, val]) => val !== undefined && val !== null && val !== '')
+            .map(([k, val]) => `${k}: ${typeof val === 'object' ? JSON.stringify(val) : String(val)}`);
+        return parts.length > 0 ? parts.join(' · ') : '-';
+    }
+
+    function updateAuditPaginationUI() {
+        const display = document.getElementById('currentAuditPageDisplay');
+        if (display) display.textContent = `Página ${state.auditPage}`;
+        const prev = document.getElementById('btnPrevAuditPage');
+        const next = document.getElementById('btnNextAuditPage');
+        if (prev) prev.disabled = state.auditPage <= 1;
+        if (next) next.disabled = (state.auditLogs || []).length < state.auditLimit;
+    }
+
+    async function loadAuditLogs() {
+        const containerEl = document.getElementById('auditLogsTableContainer');
+        renderTableBlockSkeleton(containerEl, 6, 7);
+
+        const accion = document.getElementById('auditFilterAccion')?.value || '';
+        const entidad = document.getElementById('auditFilterEntidad')?.value || '';
+
+        try {
+            const resp = await api.audit.list({
+                accion,
+                entidad,
+                limit: state.auditLimit,
+                page: state.auditPage
+            });
+            const logs = Array.isArray(resp) ? resp : (resp?.data || []);
+            state.auditLogs = logs;
+            clearChildren(containerEl);
+
+            if (logs.length === 0) {
+                containerEl.appendChild(el('p', { className: 'no-data', text: 'No hay registros de auditoría para los filtros seleccionados' }));
+                updateAuditPaginationUI();
+                return;
+            }
+
+            const tbody = el('tbody', {}, logs.map((l) => {
+                const entityLabel = l.entidad_id ? `${l.entidad} #${l.entidad_id}` : (l.entidad || '-');
+                const variant = getAuditActionVariant(l.accion);
+                return el('tr', {}, [
+                    el('td', { dataset: { label: 'Fecha' }, text: formatDateTime(l.created_at) }),
+                    el('td', { dataset: { label: 'Usuario' } }, [
+                        el('strong', { text: l.username || 'publico' }),
+                        l.rol ? el('div', { className: 'audit-role-sub', text: l.rol }) : ''
+                    ]),
+                    el('td', { dataset: { label: 'Acción' } }, [
+                        el('span', {
+                            className: `audit-action-badge audit-${variant}`,
+                            text: AUDIT_ACTION_LABELS[l.accion] || l.accion
+                        })
+                    ]),
+                    el('td', { dataset: { label: 'Entidad' }, text: entityLabel }),
+                    el('td', { dataset: { label: 'Detalle' }, className: 'audit-details-cell', text: formatAuditDetails(l.detalles) }),
+                    el('td', { dataset: { label: 'IP' }, text: l.ip || '-' }),
+                    el('td', { dataset: { label: 'Resultado' } }, [
+                        el('span', {
+                            className: `status-badge ${l.resultado === 'error' ? 'status-inactive' : 'status-active'}`,
+                            text: l.resultado || 'ok'
+                        })
+                    ])
+                ]);
+            }));
+
+            containerEl.appendChild(el('table', { className: 'admin-table' }, [
+                el('thead', {}, [el('tr', {}, ['Fecha', 'Usuario', 'Acción', 'Entidad', 'Detalle', 'IP', 'Resultado'].map((h) => el('th', { text: h })))]),
+                tbody
+            ]));
+            updateAuditPaginationUI();
+        } catch (err) {
+            clearChildren(containerEl);
+            containerEl.appendChild(el('p', { className: 'no-data', text: 'Error cargando auditoría' }));
+            showError(err.message || 'Error al cargar registros de auditoría');
         }
     }
 
@@ -546,6 +732,7 @@ export function initAdminPage(container = createAppContainer()) {
             else if (action === 'edit-vendor') openEditVendorModal(id, btn.dataset.name || '');
             else if (action === 'delete-vendor') { state.vendedorIdToDelete = id; deleteVendedorModal?.classList.remove('hidden'); }
             else if (action === 'edit-user') openEditUserModal(id);
+            else if (action === 'toggle-user-status') toggleUserStatus(id, btn.dataset.active === 'true');
             else if (action === 'delete-user') deleteUser(id);
             else if (action === 'delete-donation') deleteDonation(id);
         });
@@ -653,6 +840,7 @@ export function initAdminPage(container = createAppContainer()) {
             e.preventDefault();
             const username = (document.getElementById('newUsuarioUsername')?.value || '').trim();
             const password = document.getElementById('newUsuarioPassword')?.value || '';
+            const rol = document.getElementById('newUsuarioRol')?.value || 'admin';
             const errorDiv = document.getElementById('usuarioFormError');
             if (errorDiv) { errorDiv.classList.remove('show'); errorDiv.textContent = ''; }
 
@@ -663,12 +851,12 @@ export function initAdminPage(container = createAppContainer()) {
                 return;
             }
             try {
-                await api.users.create({ username, password });
+                await api.users.create({ username, password, rol });
                 e.target.reset();
-                showSuccess('Admin creado exitosamente');
+                showSuccess('Administrador creado exitosamente');
                 await loadUsuarios();
             } catch (err) {
-                const msg = err.message || 'Error al crear admin';
+                const msg = err.message || 'Error al crear administrador';
                 if (errorDiv) { errorDiv.textContent = msg; errorDiv.classList.add('show'); }
                 showError(msg);
             }
@@ -680,7 +868,7 @@ export function initAdminPage(container = createAppContainer()) {
             const id = idInput?.value;
             const username = (document.getElementById('editUsuarioUsername')?.value || '').trim();
             const password = document.getElementById('editUsuarioPassword')?.value || '';
-            const rol = idInput?.dataset.rol || 'admin';
+            const rol = document.getElementById('editUsuarioRol')?.value || idInput?.dataset.rol || 'admin';
             const errorDiv = document.getElementById('editUsuarioError');
             if (errorDiv) { errorDiv.classList.remove('show'); errorDiv.textContent = ''; }
 
@@ -694,12 +882,35 @@ export function initAdminPage(container = createAppContainer()) {
             try {
                 await api.users.update(id, payload);
                 closeEditUserModal();
-                showSuccess('Admin actualizado exitosamente');
+                showSuccess('Administrador actualizado exitosamente');
                 await loadUsuarios();
             } catch (err) {
-                const msg = err.message || 'Error al actualizar admin';
+                const msg = err.message || 'Error al actualizar administrador';
                 if (errorDiv) { errorDiv.textContent = msg; errorDiv.classList.add('show'); }
                 showError(msg);
+            }
+        });
+
+        // Audit log filters & pagination
+        document.getElementById('auditFilterAccion')?.addEventListener('change', () => {
+            state.auditPage = 1;
+            loadAuditLogs();
+        });
+        document.getElementById('auditFilterEntidad')?.addEventListener('change', () => {
+            state.auditPage = 1;
+            loadAuditLogs();
+        });
+        document.getElementById('btnRefreshAudit')?.addEventListener('click', () => loadAuditLogs());
+        document.getElementById('btnPrevAuditPage')?.addEventListener('click', () => {
+            if (state.auditPage > 1) {
+                state.auditPage--;
+                loadAuditLogs();
+            }
+        });
+        document.getElementById('btnNextAuditPage')?.addEventListener('click', () => {
+            if ((state.auditLogs || []).length === state.auditLimit) {
+                state.auditPage++;
+                loadAuditLogs();
             }
         });
 
@@ -739,13 +950,22 @@ export function initAdminPage(container = createAppContainer()) {
     async function bootstrap() {
         const user = await auth.requireAdmin();
         if (!user) return;
+        state.currentUser = user;
 
-        // Reveal admin UI only after backend verified HttpOnly session + admin role.
+        // Hide superadmin-only UI sections when signed in as standard admin.
+        if (!isSuperAdmin()) {
+            document.querySelectorAll('[data-superadmin-only="true"]').forEach((node) => {
+                node.classList.add('hidden-by-role');
+            });
+        }
+
+        // Reveal admin UI only after backend verified HttpOnly session + admin/superadmin role.
         adminRoot?.classList.remove('auth-pending');
 
         const currentUserEl = document.getElementById('currentUser');
         const footerBadge = document.getElementById('userStatusFooter');
-        if (currentUserEl) currentUserEl.textContent = user.username;
+        const roleLabel = user.rol === 'superadmin' ? 'Superadmin' : 'Admin';
+        if (currentUserEl) currentUserEl.textContent = `${user.username} (${roleLabel})`;
         if (footerBadge) {
             footerBadge.textContent = user.username;
             footerBadge.classList.add('registered');
