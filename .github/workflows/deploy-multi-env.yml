@@ -188,20 +188,30 @@ jobs:
           DEBUG: "false"
           EOF
           
-          gcloud run deploy pizzas-ecos-backend-qa \
-            --image docker.io/${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }} \
-            --platform managed \
-            --region ${{ env.GCP_REGION }} \
-            --allow-unauthenticated \
-            --port 8080 \
-            --memory 512Mi \
-            --cpu 1 \
-            --max-instances 1 \
-            --min-instances 0 \
-            --timeout 60 \
-            --concurrency 50 \
-            --env-vars-file /tmp/env-vars-qa.yaml \
-            --project ${{ env.GCP_PROJECT_ID }}
+          for attempt in 1 2 3; do
+            echo "Deploying QA revision (attempt $attempt/3)..."
+            if gcloud run deploy pizzas-ecos-backend-qa \
+              --image docker.io/${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }} \
+              --platform managed \
+              --region ${{ env.GCP_REGION }} \
+              --allow-unauthenticated \
+              --port 8080 \
+              --memory 512Mi \
+              --cpu 1 \
+              --max-instances 1 \
+              --min-instances 0 \
+              --timeout 60 \
+              --concurrency 50 \
+              --env-vars-file /tmp/env-vars-qa.yaml \
+              --project ${{ env.GCP_PROJECT_ID }}; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            echo "Waiting 15s for Docker Hub -> mirror.gcr.io propagation..."
+            sleep 15
+          done
 
       - name: Get Backend URL
         id: backend-url
@@ -310,20 +320,30 @@ jobs:
           DEBUG: "false"
           EOF
           
-          gcloud run deploy pizzas-ecos-backend-prod \
-            --image docker.io/${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }} \
-            --platform managed \
-            --region ${{ env.GCP_REGION }} \
-            --allow-unauthenticated \
-            --port 8080 \
-            --memory 3Gi \
-            --cpu 1 \
-            --max-instances 1 \
-            --min-instances 0 \
-            --timeout 120 \
-            --concurrency 100 \
-            --env-vars-file /tmp/env-vars-prod.yaml \
-            --project ${{ env.GCP_PROJECT_ID }}
+          for attempt in 1 2 3; do
+            echo "Deploying Production revision (attempt $attempt/3)..."
+            if gcloud run deploy pizzas-ecos-backend-prod \
+              --image docker.io/${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }} \
+              --platform managed \
+              --region ${{ env.GCP_REGION }} \
+              --allow-unauthenticated \
+              --port 8080 \
+              --memory 3Gi \
+              --cpu 1 \
+              --max-instances 1 \
+              --min-instances 0 \
+              --timeout 120 \
+              --concurrency 100 \
+              --env-vars-file /tmp/env-vars-prod.yaml \
+              --project ${{ env.GCP_PROJECT_ID }}; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            echo "Waiting 15s for Docker Hub -> mirror.gcr.io propagation..."
+            sleep 15
+          done
 
       - name: Get Backend URL
         id: backend-url
