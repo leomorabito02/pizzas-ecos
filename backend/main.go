@@ -65,6 +65,7 @@ func main() {
 	customerRepo := repository.NewPostgresCustomerRepository(db, cryptoSvc, cfg.QueryTimeout)
 	userRepo := repository.NewPostgresUserRepository(db, cryptoSvc, cfg.QueryTimeout)
 	adminRepo := repository.NewPostgresAdminRepository(db, cfg.QueryTimeout)
+	configRepo := repository.NewPostgresConfigRepository(db, cfg.QueryTimeout)
 
 	// Services
 	saleSvc := service.NewSaleService(txManager, saleRepo, productRepo, vendorRepo, customerRepo)
@@ -72,7 +73,7 @@ func main() {
 	vendorSvc := service.NewVendorService(vendorRepo)
 	userSvc := service.NewUserService(userRepo)
 	authSvc := service.NewAuthService(userRepo, jwtManager)
-	dataSvc := service.NewDataService(txManager, vendorRepo, customerRepo, productRepo, adminRepo)
+	dataSvc := service.NewDataService(txManager, vendorRepo, customerRepo, productRepo, adminRepo, configRepo)
 
 	// Rate limiters
 	globalLimiter := middleware.NewRateLimiter(globalRateLimit, globalRateWindow, globalBlockDuration, maxRateLimiterEntries)

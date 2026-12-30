@@ -163,9 +163,18 @@
                 </div>
                 <div class="modal-body">
                     <p>La venta ha sido registrada correctamente en el sistema.</p>
+                    <div class="wa-preview-box">
+                        <span class="wa-preview-label">Mensaje para el cliente:</span>
+                        <p id="waMessagePreview" class="wa-preview-text"></p>
+                    </div>
+                    <small id="waPhoneHint" class="wa-phone-hint"></small>
                 </div>
-                <div class="modal-footer">
-                    <button id="btnCerrarModal" class="btn-cerrar-modal">Continuar</button>
+                <div class="modal-footer modal-confirmacion-actions">
+                    <a id="btnEnviarWhatsapp" class="btn-whatsapp" href="#" target="_blank" rel="noopener noreferrer">
+                        <span class="material-symbols-outlined">chat</span>
+                        <span>Enviar por WhatsApp</span>
+                    </a>
+                    <button type="button" id="btnCerrarModal" class="btn-cerrar-modal">Continuar</button>
                 </div>
             </div>
         </div>

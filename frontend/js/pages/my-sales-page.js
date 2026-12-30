@@ -109,7 +109,12 @@ export function initMySalesPage(container = createAppContainer()) {
                             ? 'Transferencia'
                             : d.payment_method || 'Otro';
                     frag.appendChild(
-                        el('div', { className: 'debtor-action-row' }, [
+                        el('div', {
+                            className: 'debtor-action-row',
+                            dataset: { editSaleId: d.venta_id },
+                            role: 'button',
+                            tabindex: 0
+                        }, [
                             el('div', { className: 'debtor-action-meta' }, [
                                 el('strong', { text: d.cliente || 'Sin cliente' }),
                                 el('small', { text: `Venta #${d.venta_id} · ${metodoLabel}` })
@@ -172,7 +177,12 @@ export function initMySalesPage(container = createAppContainer()) {
                 : icon('storefront', null, 'Retiro');
 
             frag.appendChild(
-                el('tr', {}, [
+                el('tr', {
+                    className: 'sale-row-clickable',
+                    dataset: { editSaleId: v.id },
+                    role: 'button',
+                    tabindex: 0
+                }, [
                     el('td', { text: String(v.id) }),
                     el('td', { text: v.cliente || '' }),
                     el('td', { text: v.telefono_cliente ? String(v.telefono_cliente) : '-' }),
@@ -181,7 +191,7 @@ export function initMySalesPage(container = createAppContainer()) {
                     el('td', {}, [el('span', { className: `estado-badge ${estadoClass}`, text: formatEstado(v.estado) })]),
                     el('td', {}, [pagoIcon]),
                     el('td', {}, [entregaIcon]),
-                    el('td', {}, [
+                    el('td', { className: 'col-acciones' }, [
                         el('button', {
                             type: 'button',
                             className: 'btn-editar',

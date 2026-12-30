@@ -77,3 +77,9 @@ type UserRepository interface {
 type AdminRepository interface {
 	ClearOperationalData(ctx context.Context) error
 }
+
+// ConfigRepository handles persistence for global event configuration settings.
+type ConfigRepository interface {
+	GetEventConfig(ctx context.Context) (domain.EventConfig, error)
+	SaveEventConfig(ctx context.Context, cfg domain.EventConfig) error
+}

@@ -64,6 +64,13 @@
 }
 
 /* ---- Onboarding / Switch Vendor Modal ---- */
+html.vendor-picker-open,
+body.vendor-picker-open {
+    overflow: hidden !important;
+    height: 100%;
+    touch-action: none;
+}
+
 .vendor-picker-overlay {
     position: fixed;
     inset: 0;
@@ -74,6 +81,7 @@
     align-items: center;
     justify-content: center;
     padding: 16px;
+    overscroll-behavior: contain;
 }
 
 .vendor-picker-card {
@@ -156,6 +164,8 @@
     overflow-y: auto;
     max-height: 48vh;
     padding-right: 4px;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
 }
 
 .vendor-picker-option {
@@ -275,6 +285,17 @@
     background: #fffbeb;
     border: 1px solid #fde68a;
     margin-bottom: 8px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.debtor-action-row:active,
+.sale-row-clickable:active {
+    opacity: 0.85;
+}
+
+.sale-row-clickable {
+    cursor: pointer;
 }
 
 .debtor-action-meta {
@@ -315,6 +336,75 @@
 
 .vendor-product-chip strong {
     color: var(--md-sys-color-primary, #084c75);
+}
+
+/* ---- WhatsApp Confirmation Modal ---- */
+.wa-preview-box {
+    margin-top: 14px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    text-align: left;
+}
+
+.wa-preview-label {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #047857;
+    margin-bottom: 6px;
+}
+
+.wa-preview-text {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.45;
+    color: #064e3b;
+    white-space: pre-line;
+}
+
+.wa-phone-hint {
+    display: block;
+    margin-top: 8px;
+    font-size: 12px;
+    color: #64748b;
+    text-align: left;
+}
+
+.modal-confirmacion-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.btn-whatsapp {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 12px 20px;
+    border-radius: 100px;
+    background-color: #25d366;
+    color: #ffffff;
+    font-weight: 600;
+    font-size: 15px;
+    text-decoration: none;
+    transition: background-color 0.15s ease;
+}
+
+.btn-whatsapp:hover {
+    background-color: #1ebe5d;
+}
+
+@media (max-width: 768px) {
+    .col-acciones,
+    .debtor-action-row .btn-editar {
+        display: none;
+    }
 }
 
 @media (max-width: 600px) {

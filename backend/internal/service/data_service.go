@@ -14,6 +14,7 @@ type dataService struct {
 	customerRepo repository.CustomerRepository
 	productRepo  repository.ProductRepository
 	adminRepo    repository.AdminRepository
+	configRepo   repository.ConfigRepository
 }
 
 // NewDataService constructs a DataService.
@@ -23,6 +24,7 @@ func NewDataService(
 	customerRepo repository.CustomerRepository,
 	productRepo repository.ProductRepository,
 	adminRepo repository.AdminRepository,
+	configRepo repository.ConfigRepository,
 ) DataService {
 	return &dataService{
 		txManager:    txManager,
@@ -30,6 +32,7 @@ func NewDataService(
 		customerRepo: customerRepo,
 		productRepo:  productRepo,
 		adminRepo:    adminRepo,
+		configRepo:   configRepo,
 	}
 }
 
@@ -49,11 +52,42 @@ func (s *dataService) GetInitialData(ctx context.Context) (*domain.DataResponse,
 		return nil, fmt.Errorf("listing products: %w", err)
 	}
 
+	var eventCfg domain.EventConfig
+	if s.configRepo != nil {
+		cfg, err := s.configRepo.GetEventConfig(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("getting event config: %w", err)
+		}
+		eventCfg = cfg
+	}
+
 	return &domain.DataResponse{
 		Vendedores:          vendedores,
 		ClientesPorVendedor: clientesPorVendedor,
 		Productos:           productos,
+		Config:              eventCfg,
 	}, nil
+}
+
+func (s *dataService) GetEventConfig(ctx context.Context) (domain.EventConfig, error) {
+	if s.configRepo == nil {
+		return domain.EventConfig{}, nil
+	}
+	return s.configRepo.GetEventConfig(ctx)
+}
+
+func (s *dataService) UpdateEventConfig(ctx context.Context, req *domain.UpdateEventConfigRequest) (domain.EventConfig, error) {
+	cfg := domain.EventConfig{
+		FechaEntrega: req.FechaEntrega,
+		LugarRetiro:  req.LugarRetiro,
+	}
+	err := s.txManager.WithTx(ctx, func(txCtx context.Context) error {
+		return s.configRepo.SaveEventConfig(txCtx, cfg)
+	})
+	if err != nil {
+		return domain.EventConfig{}, fmt.Errorf("saving event config: %w", err)
+	}
+	return cfg, nil
 }
 
 // ClearDatabase removes operational data atomically inside a transaction while preserving users.

@@ -94,3 +94,22 @@ func TestClampPagination(t *testing.T) {
 		t.Errorf("offset = %d, want 0", offset)
 	}
 }
+
+func TestSanitizeAndValidateEventConfig(t *testing.T) {
+	// Arrange
+	req := &domain.UpdateEventConfigRequest{
+		FechaEntrega: " 2026-07-18 ",
+		LugarRetiro:  " <b>Parroquia San Juan</b> ",
+	}
+
+	// Act
+	res := SanitizeAndValidateEventConfig(req)
+
+	// Assert
+	if !res.IsValid() {
+		t.Fatalf("expected valid config, got %s", res.Message())
+	}
+	if req.FechaEntrega != "2026-07-18" || req.LugarRetiro != "Parroquia San Juan" {
+		t.Errorf("unexpected sanitized config: %+v", req)
+	}
+}

@@ -50,6 +50,8 @@ export function openVendorPickerModal({ vendedores = [], currentVendorId = null,
         const listEl = el('div', { className: 'vendor-picker-list', role: 'listbox' });
 
         function closeWith(result) {
+            document.documentElement.classList.remove('vendor-picker-open');
+            document.body.classList.remove('vendor-picker-open');
             overlay.remove();
             resolve(result);
         }
@@ -90,7 +92,7 @@ export function openVendorPickerModal({ vendedores = [], currentVendorId = null,
             el('div', { className: 'vendor-picker-title-wrap' }, [
                 icon('waving_hand', { fontSize: '24px' }),
                 el('div', {}, [
-                    el('h2', { text: allowCancel ? 'Cambiar vendedor' : '¡Bienvenido a Pizzas ECOS!' }),
+                    el('h2', { text: allowCancel ? 'Cambiar vendedor' : '¡Bienvenido al sistema de Ventas de  ECOS!' }),
                     el('p', { text: allowCancel ? 'Seleccioná el vendedor activo' : 'Elegí tu nombre para empezar a registrar y ver tus ventas' })
                 ])
             ])
@@ -122,6 +124,8 @@ export function openVendorPickerModal({ vendedores = [], currentVendorId = null,
         }, [dialog]);
 
         renderList('');
+        document.documentElement.classList.add('vendor-picker-open');
+        document.body.classList.add('vendor-picker-open');
         document.body.appendChild(overlay);
         searchInput.focus();
     });

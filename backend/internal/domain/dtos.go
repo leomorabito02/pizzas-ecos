@@ -136,6 +136,13 @@ type DataResponse struct {
 	ClientesPorVendedor map[string][]Cliente `json:"clientesPorVendedor"`
 	Vendedores          []Vendedor           `json:"vendedores"`
 	Productos           []Producto           `json:"productos"`
+	Config              EventConfig          `json:"config"`
+}
+
+// UpdateEventConfigRequest represents payload to update event delivery date and pickup location.
+type UpdateEventConfigRequest struct {
+	FechaEntrega string `json:"fecha_entrega"`
+	LugarRetiro  string `json:"lugar_retiro"`
 }
 
 // ---- Auth & User DTOs ----

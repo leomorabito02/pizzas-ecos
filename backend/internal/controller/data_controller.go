@@ -7,9 +7,10 @@ import (
 	"pizzas-ecos/internal/logger"
 	"pizzas-ecos/internal/middleware"
 	"pizzas-ecos/internal/service"
+	"pizzas-ecos/internal/validator"
 )
 
-// DataController handles initial bootstrap data and administrative reset endpoints.
+// DataController handles initial bootstrap data, event settings, and administrative reset endpoints.
 type DataController struct {
 	dataService service.DataService
 }
@@ -29,6 +30,45 @@ func (c *DataController) GetInitialData(w http.ResponseWriter, r *http.Request) 
 	}
 
 	domain.WriteSuccess(w, http.StatusOK, data, "")
+}
+
+// GetConfig handles GET /api/v1/config.
+func (c *DataController) GetConfig(w http.ResponseWriter, r *http.Request) {
+	cfg, err := c.dataService.GetEventConfig(r.Context())
+	if err != nil {
+		logger.Error("GetConfig failed", "CONFIG_GET_ERROR", map[string]interface{}{"error": err.Error()})
+		writeServiceError(w, err, "Error al obtener configuración")
+		return
+	}
+
+	domain.WriteSuccess(w, http.StatusOK, cfg, "")
+}
+
+// UpdateConfig handles PUT /api/v1/config (admin-only).
+func (c *DataController) UpdateConfig(w http.ResponseWriter, r *http.Request) {
+	var req domain.UpdateEventConfigRequest
+	if !decodeJSONStrict(w, r, &req) {
+		return
+	}
+
+	if res := validator.SanitizeAndValidateEventConfig(&req); !res.IsValid() {
+		logger.Warn("UpdateConfig validation failed", map[string]interface{}{"errors": res.Message()})
+		domain.WriteError(w, domain.APIErrBadRequest, res.Message())
+		return
+	}
+
+	cfg, err := c.dataService.UpdateEventConfig(r.Context(), &req)
+	if err != nil {
+		logger.Error("UpdateConfig failed", "CONFIG_UPDATE_ERROR", map[string]interface{}{"error": err.Error()})
+		writeServiceError(w, err, "Error al guardar configuración")
+		return
+	}
+
+	logger.Info("Event config updated", map[string]interface{}{
+		"fecha_entrega": cfg.FechaEntrega,
+		"lugar_retiro":  cfg.LugarRetiro,
+	})
+	domain.WriteSuccess(w, http.StatusOK, cfg, "Configuración guardada exitosamente")
 }
 
 // ClearDatabase handles POST /api/v1/limpiar-base-datos (admin-only).

@@ -68,6 +68,12 @@ type noopDataSvc struct{}
 func (noopDataSvc) GetInitialData(ctx context.Context) (*domain.DataResponse, error) {
 	return &domain.DataResponse{}, nil
 }
+func (noopDataSvc) GetEventConfig(ctx context.Context) (domain.EventConfig, error) {
+	return domain.EventConfig{}, nil
+}
+func (noopDataSvc) UpdateEventConfig(ctx context.Context, req *domain.UpdateEventConfigRequest) (domain.EventConfig, error) {
+	return domain.EventConfig{}, nil
+}
 func (noopDataSvc) ClearDatabase(ctx context.Context) error { return nil }
 
 func TestRouter_AdminRoutesRequireAuthAndRole(t *testing.T) {
@@ -98,6 +104,7 @@ func TestRouter_AdminRoutesRequireAuthAndRole(t *testing.T) {
 		{http.MethodGet, "/api/v1/usuarios"},
 		{http.MethodPut, "/api/v1/usuarios/3"},
 		{http.MethodDelete, "/api/v1/usuarios/3"},
+		{http.MethodPut, "/api/v1/config"},
 		{http.MethodPost, "/api/v1/limpiar-base-datos"},
 	}
 

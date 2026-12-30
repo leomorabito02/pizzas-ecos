@@ -1,6 +1,7 @@
 import { createAppContainer } from '../core/container.js';
 import { clearChildren, el, formatEstado, preventActiveNavReload } from '../core/dom.js';
 import { validateProductInput, validateUserInput, validateVendorInput } from '../core/validators.js';
+import { buildWhatsAppMessage } from '../core/whatsapp.js';
 import { renderTableBlockSkeleton } from '../ui/skeletons.js';
 
 export function initAdminPage(container = createAppContainer()) {
@@ -55,7 +56,8 @@ export function initAdminPage(container = createAppContainer()) {
             dashboard: 'Dashboard',
             productos: 'Gestión de Productos',
             vendedores: 'Gestión de Vendedores',
-            usuarios: 'Gestión de Usuarios'
+            usuarios: 'Gestión de Usuarios',
+            configuracion: 'Configuración de Entrega'
         };
         const titleEl = document.getElementById('sectionTitle');
         if (titleEl) titleEl.textContent = titles[section] || 'Dashboard';
@@ -63,6 +65,44 @@ export function initAdminPage(container = createAppContainer()) {
         if (section === 'productos') loadProductos();
         if (section === 'vendedores') loadVendedores();
         if (section === 'usuarios') loadUsuarios();
+        if (section === 'configuracion') loadEventConfig();
+    }
+
+    function updateConfigPreviews() {
+        const fechaEntrega = document.getElementById('configFechaEntrega')?.value || '';
+        const lugarRetiro = document.getElementById('configLugarRetiro')?.value || '';
+        const retiroEl = document.getElementById('previewConfigRetiro');
+        const deliveryEl = document.getElementById('previewConfigDelivery');
+        if (retiroEl) {
+            retiroEl.textContent = buildWhatsAppMessage({
+                tipoEntrega: 'retiro',
+                estado: 'sin_pagar',
+                fechaEntrega,
+                lugarRetiro
+            });
+        }
+        if (deliveryEl) {
+            deliveryEl.textContent = buildWhatsAppMessage({
+                tipoEntrega: 'delivery',
+                estado: 'sin_pagar',
+                fechaEntrega,
+                lugarRetiro
+            });
+        }
+    }
+
+    async function loadEventConfig() {
+        try {
+            const resp = await api.data.getConfig({ bypassCache: true });
+            const cfg = resp?.data || resp || {};
+            const fechaInput = document.getElementById('configFechaEntrega');
+            const lugarInput = document.getElementById('configLugarRetiro');
+            if (fechaInput) fechaInput.value = cfg.fecha_entrega || '';
+            if (lugarInput) lugarInput.value = cfg.lugar_retiro || '';
+            updateConfigPreviews();
+        } catch (err) {
+            showError(err.message || 'Error cargando configuración');
+        }
     }
 
     // ---- Dashboard (parallel fetch + contextual skeleton) ----
@@ -602,6 +642,26 @@ export function initAdminPage(container = createAppContainer()) {
                 const msg = err.message || 'Error al actualizar admin';
                 if (errorDiv) { errorDiv.textContent = msg; errorDiv.classList.add('show'); }
                 showError(msg);
+            }
+        });
+
+        document.getElementById('configFechaEntrega')?.addEventListener('input', updateConfigPreviews);
+        document.getElementById('configLugarRetiro')?.addEventListener('input', updateConfigPreviews);
+
+        document.getElementById('eventConfigForm')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const fecha_entrega = (document.getElementById('configFechaEntrega')?.value || '').trim();
+            const lugar_retiro = (document.getElementById('configLugarRetiro')?.value || '').trim();
+            if (!fecha_entrega || !lugar_retiro) {
+                showError('Completá la fecha de entrega y el lugar de retiro.');
+                return;
+            }
+            try {
+                await api.data.updateConfig({ fecha_entrega, lugar_retiro });
+                showSuccess('Configuración de entrega guardada exitosamente');
+                updateConfigPreviews();
+            } catch (err) {
+                showError(err.message || 'Error guardando configuración');
             }
         });
 

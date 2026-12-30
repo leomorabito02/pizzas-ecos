@@ -381,6 +381,27 @@ func SanitizeAndValidateUpdateUser(req *domain.UpdateUserRequest) *Result {
 	return res
 }
 
+// SanitizeAndValidateEventConfig normalizes and validates event delivery date and pickup location.
+func SanitizeAndValidateEventConfig(req *domain.UpdateEventConfigRequest) *Result {
+	res := &Result{}
+	if req == nil {
+		res.Add("request", "solicitud requerida")
+		return res
+	}
+
+	req.FechaEntrega = sanitizer.Text(req.FechaEntrega)
+	req.LugarRetiro = sanitizer.Text(req.LugarRetiro)
+
+	if len([]rune(req.FechaEntrega)) > 100 {
+		res.Add("fecha_entrega", "fecha de entrega demasiado larga (máximo 100 caracteres)")
+	}
+	if len([]rune(req.LugarRetiro)) > 200 {
+		res.Add("lugar_retiro", "lugar de retiro demasiado largo (máximo 200 caracteres)")
+	}
+
+	return res
+}
+
 // ClampPagination bounds limit and page into safe ranges to prevent excessive query scans.
 func ClampPagination(limit, page int) (int, int) {
 	if limit <= 0 {

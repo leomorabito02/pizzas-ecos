@@ -1,6 +1,7 @@
 import { createAppContainer } from '../core/container.js';
 import { clearChildren, debounce, el, formatCurrency, preventActiveNavReload } from '../core/dom.js';
 import { validateSaleInput } from '../core/validators.js';
+import { buildWhatsAppMessage, buildWhatsAppURL, normalizeWhatsAppPhone } from '../core/whatsapp.js';
 import { setButtonLoading, showToast } from '../ui/feedback.js';
 import { renderPosSkeletons } from '../ui/skeletons.js';
 import { openVendorPickerModal, renderActiveVendorBar } from '../ui/vendor-picker.js';
@@ -29,6 +30,43 @@ export function initFormPage(container = createAppContainer()) {
     const totalVentaEl = document.getElementById('totalVenta');
     const submitBtn = document.querySelector('.btn-submit');
     const footerUserBadge = document.getElementById('userStatusFooter');
+    const modalConfirmacion = document.getElementById('modalConfirmacion');
+    const waMessagePreview = document.getElementById('waMessagePreview');
+    const waPhoneHint = document.getElementById('waPhoneHint');
+    const btnEnviarWhatsapp = document.getElementById('btnEnviarWhatsapp');
+    const btnCerrarModal = document.getElementById('btnCerrarModal');
+
+    function closeConfirmationModal() {
+        modalConfirmacion?.classList.add('hidden');
+    }
+
+    function openConfirmationModal({ tipoEntrega, estado, telefono }) {
+        if (!modalConfirmacion) return;
+        const cfg = state.datosNegocio.config || {};
+        const message = buildWhatsAppMessage({
+            tipoEntrega,
+            estado,
+            fechaEntrega: cfg.fecha_entrega,
+            lugarRetiro: cfg.lugar_retiro
+        });
+        const waUrl = buildWhatsAppURL({ phone: telefono, message });
+        const normalized = normalizeWhatsAppPhone(telefono);
+
+        if (waMessagePreview) waMessagePreview.textContent = message;
+        if (btnEnviarWhatsapp) btnEnviarWhatsapp.setAttribute('href', waUrl);
+        if (waPhoneHint) {
+            waPhoneHint.textContent = normalized
+                ? `Se abrirá WhatsApp para +${normalized}.`
+                : 'No cargaste teléfono: WhatsApp te permitirá elegir el contacto manualmente.';
+        }
+
+        modalConfirmacion.classList.remove('hidden');
+    }
+
+    btnCerrarModal?.addEventListener('click', closeConfirmationModal);
+    modalConfirmacion?.addEventListener('click', (e) => {
+        if (e.target === modalConfirmacion) closeConfirmationModal();
+    });
 
     function saveDraft() {
         storage.setDraft(DRAFT_KEY, state.productosEnVenta);
@@ -357,6 +395,12 @@ export function initFormPage(container = createAppContainer()) {
         try {
             await api.sales.create(payload);
             showToast('Venta registrada exitosamente', 'success');
+
+            openConfirmationModal({
+                tipoEntrega,
+                estado,
+                telefono
+            });
 
             storage.clearDraft(DRAFT_KEY);
             state.productosEnVenta = [];

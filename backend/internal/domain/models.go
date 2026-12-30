@@ -62,3 +62,9 @@ type Vendedor struct {
 	ID     int    `json:"id"`
 	Nombre string `json:"nombre"`
 }
+
+// EventConfig represents shared event settings managed by admins (delivery date & pickup location).
+type EventConfig struct {
+	FechaEntrega string `json:"fecha_entrega"`
+	LugarRetiro  string `json:"lugar_retiro"`
+}

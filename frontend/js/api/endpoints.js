@@ -49,6 +49,23 @@ export class DataApi {
         });
     }
 
+    getConfig({ bypassCache = false, signal = null } = {}) {
+        return this._http.request('/config', {
+            cacheKey: 'config:event',
+            cacheTTL: this._config.cacheTTL.data,
+            bypassCache,
+            signal
+        });
+    }
+
+    updateConfig(payload) {
+        return this._http.request('/config', {
+            method: 'PUT',
+            body: JSON.stringify(payload),
+            invalidatePrefixes: ['config:', 'data:']
+        });
+    }
+
     clearDatabase() {
         return this._http.request('/limpiar-base-datos', {
             method: 'POST',

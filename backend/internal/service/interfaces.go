@@ -44,8 +44,10 @@ type AuthService interface {
 	Login(ctx context.Context, username, password string) (*domain.LoginResponse, error)
 }
 
-// DataService defines bootstrap data and administrative reset operations.
+// DataService defines bootstrap data, event settings, and administrative reset operations.
 type DataService interface {
 	GetInitialData(ctx context.Context) (*domain.DataResponse, error)
+	GetEventConfig(ctx context.Context) (domain.EventConfig, error)
+	UpdateEventConfig(ctx context.Context, req *domain.UpdateEventConfigRequest) (domain.EventConfig, error)
 	ClearDatabase(ctx context.Context) error
 }

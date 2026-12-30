@@ -52,6 +52,7 @@ func New(deps Dependencies) http.Handler {
 
 	// Public operational endpoints
 	mux.HandleFunc("GET /api/v1/data", deps.DataCtrl.GetInitialData)
+	mux.HandleFunc("GET /api/v1/config", deps.DataCtrl.GetConfig)
 	mux.HandleFunc("GET /api/v1/productos", deps.ProductCtrl.List)
 	mux.HandleFunc("GET /api/v1/vendedores", deps.VendorCtrl.List)
 
@@ -78,7 +79,8 @@ func New(deps Dependencies) http.Handler {
 	mux.Handle("PUT /api/v1/usuarios/{id}", adminOnly(deps.UserCtrl.Update))
 	mux.Handle("DELETE /api/v1/usuarios/{id}", adminOnly(deps.UserCtrl.Delete))
 
-	// Admin-only destructive reset
+	// Admin-only event configuration & destructive reset
+	mux.Handle("PUT /api/v1/config", adminOnly(deps.DataCtrl.UpdateConfig))
 	mux.Handle("POST /api/v1/limpiar-base-datos", adminOnly(deps.DataCtrl.ClearDatabase))
 
 	// Compose global middleware chain from innermost to outermost.
