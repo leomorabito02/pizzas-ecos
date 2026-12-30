@@ -36,6 +36,21 @@
     font-size: 15px;
     color: var(--md-sys-color-on-surface);
     outline: none;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+#deliverySearchInput:focus-visible {
+    outline: none;
+}
+
+#deliverySearchInput::-webkit-search-decoration,
+#deliverySearchInput::-webkit-search-cancel-button,
+#deliverySearchInput::-webkit-search-results-button,
+#deliverySearchInput::-webkit-search-results-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
 }
 
 .btn-clear-search {

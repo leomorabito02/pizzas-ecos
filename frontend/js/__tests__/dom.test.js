@@ -1,4 +1,4 @@
-import { el, clearChildren, escapeHtml } from '../core/dom.js';
+import { el, clearChildren, escapeHtml, syncScrollLock } from '../core/dom.js';
 import { renderPosSkeletons, renderTableRowsSkeletons } from '../ui/skeletons.js';
 
 describe('Safe DOM & XSS Neutralization', () => {
@@ -39,5 +39,37 @@ describe('Safe DOM & XSS Neutralization', () => {
 
         clearChildren(grid);
         expect(grid.children.length).toBe(0);
+    });
+
+    test('syncScrollLock locks background scroll while any modal or overlay is open', () => {
+        // Arrange
+        document.body.innerHTML = '';
+        const modalA = el('div', { className: 'modal hidden' });
+        const modalB = el('div', { className: 'sidebar-overlay' });
+        document.body.appendChild(modalA);
+        document.body.appendChild(modalB);
+
+        // Act & Assert: all closed -> unlocked
+        expect(syncScrollLock(document)).toBe(false);
+        expect(document.documentElement.classList.contains('scroll-locked')).toBe(false);
+        expect(document.body.classList.contains('scroll-locked')).toBe(false);
+
+        // Act & Assert: open both -> locked
+        modalA.classList.remove('hidden');
+        modalB.classList.add('open');
+        expect(syncScrollLock(document)).toBe(true);
+        expect(document.documentElement.classList.contains('scroll-locked')).toBe(true);
+        expect(document.body.classList.contains('scroll-locked')).toBe(true);
+
+        // Act & Assert: close one while other remains open -> still locked
+        modalA.classList.add('hidden');
+        expect(syncScrollLock(document)).toBe(true);
+        expect(document.body.classList.contains('scroll-locked')).toBe(true);
+
+        // Act & Assert: close last -> unlocked
+        modalB.classList.remove('open');
+        expect(syncScrollLock(document)).toBe(false);
+        expect(document.documentElement.classList.contains('scroll-locked')).toBe(false);
+        expect(document.body.classList.contains('scroll-locked')).toBe(false);
     });
 });

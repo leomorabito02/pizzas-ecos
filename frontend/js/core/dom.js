@@ -207,7 +207,7 @@ function initMoreNavDrawer() {
         const closeDrawer = () => {
             backdrop.classList.add('hidden');
             moreBtn.setAttribute('aria-expanded', 'false');
-            document.body.style.overflow = '';
+            syncScrollLock();
         };
 
         closeBtn.addEventListener('click', closeDrawer);
@@ -226,7 +226,7 @@ function initMoreNavDrawer() {
         const isHidden = backdrop.classList.contains('hidden');
         backdrop.classList.toggle('hidden', !isHidden);
         moreBtn.setAttribute('aria-expanded', String(isHidden));
-        document.body.style.overflow = isHidden ? 'hidden' : '';
+        syncScrollLock();
     });
 }
 
@@ -249,6 +249,46 @@ function initDesktopThemeToggle() {
     navbar.appendChild(btn);
 }
 
+const OVERLAY_LOCK_SELECTOR = [
+    '.modal:not(.hidden)',
+    '.nav-more-backdrop:not(.hidden)',
+    '.vendor-picker-overlay:not(.hidden)',
+    '.sidebar-overlay.open',
+    '.loading-overlay:not(.hidden)'
+].join(', ');
+
+let scrollLockObserver = null;
+
+/**
+ * Synchronizes global page scroll locking based on whether any modal, drawer, or overlay is open.
+ */
+export function syncScrollLock(doc = typeof document !== 'undefined' ? document : null) {
+    if (!doc?.documentElement || !doc?.body) return false;
+    const hasOpenOverlay = Boolean(doc.querySelector(OVERLAY_LOCK_SELECTOR));
+    doc.documentElement.classList.toggle('scroll-locked', hasOpenOverlay);
+    doc.body.classList.toggle('scroll-locked', hasOpenOverlay);
+    return hasOpenOverlay;
+}
+
+/**
+ * Watches DOM additions, removals, and class toggles so every modal/overlay locks background scroll automatically.
+ */
+export function initGlobalScrollLock(doc = typeof document !== 'undefined' ? document : null) {
+    if (!doc?.body || typeof MutationObserver === 'undefined') return;
+    if (scrollLockObserver) {
+        syncScrollLock(doc);
+        return;
+    }
+    scrollLockObserver = new MutationObserver(() => syncScrollLock(doc));
+    scrollLockObserver.observe(doc.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['class']
+    });
+    syncScrollLock(doc);
+}
+
 export function preventActiveNavReload() {
     document.querySelectorAll('.nav-btn').forEach((btn) => {
         if (btn.classList.contains('nav-more-btn') || btn.dataset.themeToggle) return;
@@ -260,6 +300,7 @@ export function preventActiveNavReload() {
     });
     initMoreNavDrawer();
     initDesktopThemeToggle();
+    initGlobalScrollLock();
     const current = applyTheme(getSavedTheme());
     syncThemeToggleButtons(current);
 }

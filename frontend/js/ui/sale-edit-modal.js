@@ -1,4 +1,4 @@
-import { clearChildren, el, formatCurrency, icon } from '../core/dom.js';
+import { clearChildren, el, formatCurrency, icon, syncScrollLock } from '../core/dom.js';
 import { setButtonLoading, showToast } from './feedback.js';
 
 /**
@@ -26,7 +26,6 @@ export function createSaleEditModal({ salesApi, onSaved }) {
     let productosCatalog = [];
     let activeVendorId = null;
     let isSaving = false;
-    let prevBodyOverflow = '';
 
     function syncChipGroup(inputId, value) {
         const input = document.getElementById(inputId);
@@ -179,14 +178,13 @@ export function createSaleEditModal({ salesApi, onSaved }) {
         if (qtyNuevo) qtyNuevo.value = '1';
         renderItems();
 
-        prevBodyOverflow = document.body.style.overflow;
-        document.body.style.overflow = 'hidden';
         modal.classList.remove('hidden');
+        syncScrollLock();
     }
 
     function close() {
         modal?.classList.add('hidden');
-        document.body.style.overflow = prevBodyOverflow;
+        syncScrollLock();
         ventaEnEdicion = null;
     }
 

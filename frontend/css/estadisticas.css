@@ -712,6 +712,21 @@ body {
     font-family: var(--md-sys-typescale-font);
     color: var(--md-sys-color-on-surface);
     outline: none;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.filter-search-wrapper input:focus-visible {
+    outline: none;
+}
+
+.filter-search-wrapper input::-webkit-search-decoration,
+.filter-search-wrapper input::-webkit-search-cancel-button,
+.filter-search-wrapper input::-webkit-search-results-button,
+.filter-search-wrapper input::-webkit-search-results-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
 }
 
 .filter-search-clear {

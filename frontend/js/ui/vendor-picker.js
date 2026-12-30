@@ -1,4 +1,4 @@
-import { clearChildren, debounce, el, icon } from '../core/dom.js';
+import { clearChildren, debounce, el, icon, syncScrollLock } from '../core/dom.js';
 
 /**
  * Renders the active vendor session bar ("Vendedor: <Nombre> · Cambiar") inside a mount container.
@@ -53,6 +53,7 @@ export function openVendorPickerModal({ vendedores = [], currentVendorId = null,
             document.documentElement.classList.remove('vendor-picker-open');
             document.body.classList.remove('vendor-picker-open');
             overlay.remove();
+            syncScrollLock();
             resolve(result);
         }
 
@@ -127,6 +128,7 @@ export function openVendorPickerModal({ vendedores = [], currentVendorId = null,
         document.documentElement.classList.add('vendor-picker-open');
         document.body.classList.add('vendor-picker-open');
         document.body.appendChild(overlay);
+        syncScrollLock();
         searchInput.focus();
     });
 }

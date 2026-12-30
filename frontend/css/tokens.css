@@ -36,6 +36,25 @@
     }
 }
 
+/* Global scroll lock whenever any modal, sheet, picker, or overlay is open */
+html.scroll-locked,
+body.scroll-locked {
+    overflow: hidden !important;
+    overscroll-behavior: none;
+}
+
+.modal,
+.modal-content,
+.modal-edit-body,
+.nav-more-backdrop,
+.nav-more-sheet,
+.vendor-picker-overlay,
+.vendor-picker-list,
+.sidebar,
+.sidebar-overlay {
+    overscroll-behavior: contain;
+}
+
 /* Compact Material 3 Footer (overrides bulky legacy footer across all pages) */
 footer.footer-main {
     background-color: var(--md-sys-color-surface-variant);
@@ -245,6 +264,30 @@ footer.footer-main .footer-bottom {
     background-color: var(--md-sys-color-surface-variant);
     color: var(--md-sys-color-on-surface);
     border-color: var(--md-sys-color-outline);
+}
+
+:root[data-theme="dark"] .filter-search-wrapper,
+:root[data-theme="dark"] .delivery-search-box {
+    background-color: var(--md-sys-color-surface-variant);
+    border-color: var(--md-sys-color-outline);
+}
+
+:root[data-theme="dark"] .filter-search-wrapper:focus-within,
+:root[data-theme="dark"] .delivery-search-box:focus-within {
+    border-color: var(--md-sys-color-primary);
+}
+
+:root[data-theme="dark"] .filter-search-wrapper input,
+:root[data-theme="dark"] #deliverySearchInput {
+    background-color: transparent;
+    border: none;
+    color: var(--md-sys-color-on-surface);
+}
+
+:root[data-theme="dark"] .filter-search-clear,
+:root[data-theme="dark"] .btn-clear-search {
+    background-color: rgba(148, 163, 184, 0.2);
+    color: var(--md-sys-color-on-surface);
 }
 
 :root[data-theme="dark"] input::placeholder,
