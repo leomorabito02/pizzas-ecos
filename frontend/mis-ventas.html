@@ -29,60 +29,123 @@
             <a href="estadisticas.html" class="view-scope-link">Ver Vista General →</a>
         </div>
 
-        <!-- Sección 1: Estado de tus ventas -->
-        <section class="my-sales-section">
-            <h2><span class="material-symbols-outlined">analytics</span> Estado de tus Ventas</h2>
-            <div class="stats-grid" id="myCountsGrid">
-                <div class="stat-card highlight">
-                    <div class="stat-label"><span class="material-symbols-outlined">equalizer</span> Total de Ventas</div>
-                    <div class="stat-value" id="myTotalVentas">-</div>
+        <!-- Sección 1: Tu dinero (Hero financiero) -->
+        <section class="resumen-section">
+            <h2 class="resumen-heading">
+                <span class="material-symbols-outlined">payments</span> Tu Dinero
+            </h2>
+
+            <div class="resumen-hero-grid">
+                <div class="resumen-hero-card resumen-hero-collected">
+                    <div class="resumen-hero-top">
+                        <span class="resumen-hero-label">
+                            <span class="material-symbols-outlined">monetization_on</span> Total Cobrado
+                        </span>
+                        <span class="resumen-hero-tag" id="myTotalVendidoTag">Vendido: $0</span>
+                    </div>
+                    <div class="resumen-hero-value" id="myMontoCobrado">$0.00</div>
                 </div>
-                <div class="stat-card kpi-card-paid">
-                    <div class="stat-label"><span class="material-symbols-outlined">check_circle</span> Cobradas</div>
-                    <div class="stat-value" id="myVentasCobradas">-</div>
+
+                <div class="resumen-hero-card resumen-hero-pending">
+                    <div class="resumen-hero-top">
+                        <span class="resumen-hero-label">
+                            <span class="material-symbols-outlined">schedule</span> Pendiente de Cobro
+                        </span>
+                        <span class="resumen-hero-tag resumen-hero-tag-warn">Por cobrar</span>
+                    </div>
+                    <div class="resumen-hero-value" id="myMontoPendiente">$0.00</div>
                 </div>
-                <div class="stat-card kpi-card-pending">
-                    <div class="stat-label"><span class="material-symbols-outlined">hourglass_empty</span> Pendientes de Cobro</div>
-                    <div class="stat-value" id="myVentasPendientes">-</div>
+            </div>
+
+            <div class="resumen-money-split">
+                <div class="resumen-group-card resumen-group-sales">
+                    <div class="resumen-group-header">
+                        <span class="material-symbols-outlined">check_circle</span>
+                        <span>Cobrado por medio</span>
+                    </div>
+                    <div class="resumen-group-rows">
+                        <div class="resumen-group-row">
+                            <span><span class="material-symbols-outlined">payments</span> Efectivo</span>
+                            <strong id="myCobradoEfectivo">$0.00</strong>
+                        </div>
+                        <div class="resumen-group-row">
+                            <span><span class="material-symbols-outlined">account_balance</span> Transferencia</span>
+                            <strong id="myCobradoTransf">$0.00</strong>
+                        </div>
+                    </div>
                 </div>
-                <div class="stat-card kpi-card-delivered">
-                    <div class="stat-label"><span class="material-symbols-outlined">local_shipping</span> Entregadas</div>
-                    <div class="stat-value" id="myVentasEntregadas">-</div>
+
+                <div class="resumen-group-card">
+                    <div class="resumen-group-header">
+                        <span class="material-symbols-outlined">schedule</span>
+                        <span>Pendiente por medio</span>
+                    </div>
+                    <div class="resumen-group-rows">
+                        <div class="resumen-group-row">
+                            <span><span class="material-symbols-outlined">payments</span> Efectivo</span>
+                            <strong id="myPendienteEfectivo">$0.00</strong>
+                        </div>
+                        <div class="resumen-group-row">
+                            <span><span class="material-symbols-outlined">account_balance</span> Transferencia</span>
+                            <strong id="myPendienteTransf">$0.00</strong>
+                        </div>
+                    </div>
                 </div>
             </div>
         </section>
 
-        <!-- Sección 2: Tu dinero -->
-        <section class="my-sales-section">
-            <h2><span class="material-symbols-outlined">payments</span> Tu Dinero</h2>
-            <div class="stats-grid">
-                <div class="stat-card kpi-card-paid">
-                    <div class="stat-label"><span class="material-symbols-outlined">monetization_on</span> Total Cobrado</div>
-                    <div class="stat-value" id="myMontoCobrado">$0.00</div>
-                    <small id="myCobradoDetalle">Efectivo: $0.00 · Transf.: $0.00</small>
+        <!-- Sección 2: Estado de tus pedidos -->
+        <section class="resumen-section">
+            <h2 class="resumen-heading">
+                <span class="material-symbols-outlined">analytics</span> Tus Pedidos y Entregas
+            </h2>
+
+            <div class="resumen-ops-grid" id="myCountsGrid">
+                <div class="resumen-kpi-tile resumen-kpi-total">
+                    <span class="resumen-kpi-label"><span class="material-symbols-outlined">equalizer</span> Total Ventas</span>
+                    <strong class="resumen-kpi-value" id="myTotalVentas">-</strong>
                 </div>
-                <div class="stat-card kpi-card-pending">
-                    <div class="stat-label"><span class="material-symbols-outlined">schedule</span> Pendiente de Cobro</div>
-                    <div class="stat-value" id="myMontoPendiente">$0.00</div>
-                    <small id="myPendienteDetalle">Efectivo: $0.00 · Transf.: $0.00</small>
+                <div class="resumen-kpi-tile resumen-kpi-unpaid">
+                    <span class="resumen-kpi-label"><span class="material-symbols-outlined">hourglass_empty</span> Sin Pagar</span>
+                    <strong class="resumen-kpi-value" id="myVentasPendientes">-</strong>
                 </div>
-                <div class="stat-card highlight">
-                    <div class="stat-label"><span class="material-symbols-outlined">receipt_long</span> Total Vendido</div>
-                    <div class="stat-value" id="myMontoTotal">$0.00</div>
-                    <small id="myEntregasDetalle">Delivery: 0 · Retiro: 0</small>
+                <div class="resumen-kpi-tile resumen-kpi-paid">
+                    <span class="resumen-kpi-label"><span class="material-symbols-outlined">check_circle</span> Cobradas</span>
+                    <strong class="resumen-kpi-value" id="myVentasCobradas">-</strong>
+                </div>
+                <div class="resumen-kpi-tile resumen-kpi-delivered">
+                    <span class="resumen-kpi-label"><span class="material-symbols-outlined">local_shipping</span> Entregadas</span>
+                    <strong class="resumen-kpi-value" id="myVentasEntregadas">-</strong>
+                </div>
+            </div>
+
+            <div class="resumen-delivery-bar">
+                <div class="resumen-delivery-pill">
+                    <span class="material-symbols-outlined">local_shipping</span>
+                    <span>Para Delivery</span>
+                    <strong id="myTotalDelivery">0</strong>
+                </div>
+                <div class="resumen-delivery-pill">
+                    <span class="material-symbols-outlined">storefront</span>
+                    <span>Para Retiro</span>
+                    <strong id="myTotalRetiro">0</strong>
                 </div>
             </div>
         </section>
 
         <!-- Sección 3: Tus productos vendidos -->
-        <section class="my-sales-section">
-            <h2><span class="material-symbols-outlined">local_pizza</span> Tus Productos Vendidos</h2>
-            <div id="myProductosList" class="my-products-grid"></div>
+        <section class="resumen-section">
+            <h2 class="resumen-heading">
+                <span class="material-symbols-outlined">local_pizza</span> Tus Productos Vendidos
+            </h2>
+            <div id="myProductosList" class="resumen-products-split"></div>
         </section>
 
         <!-- Sección 4: Clientes pendientes de pago -->
-        <section class="my-sales-section">
-            <h2><span class="material-symbols-outlined">warning</span> Clientes Pendientes de Cobro</h2>
+        <section class="resumen-section">
+            <h2 class="resumen-heading">
+                <span class="material-symbols-outlined">warning</span> Clientes Pendientes de Cobro
+            </h2>
             <div id="myDeudoresList"></div>
         </section>
 

@@ -2,6 +2,7 @@ import { createAppContainer } from '../core/container.js';
 import {
     clearChildren,
     el,
+    formatCurrency,
     formatEstado,
     icon,
     parseArgentinoFloat,
@@ -64,40 +65,65 @@ export function initStatsPage(container = createAppContainer()) {
         const resumen = state.datosVentas.resumen;
         if (!resumen) return;
 
+        const vendidos = resumen.productos_vendidos || [];
+        const desglosados = resumen.productos_desglosados || [];
+
+        const totalVendidos = vendidos.reduce((sum, p) => sum + (p.cantidad || 0), 0);
+        const totalDesglosados = desglosados.reduce((sum, p) => sum + (p.cantidad || 0), 0);
+        setText('totalItemsVendidos', `${totalVendidos} ${totalVendidos === 1 ? 'ítem' : 'ítems'}`);
+        setText('totalUnidadesDesglose', `${totalDesglosados} u.`);
+
         if (productosCounters) {
             clearChildren(productosCounters);
-            const frag = document.createDocumentFragment();
-            (resumen.productos_vendidos || []).forEach((prod) => {
-                frag.appendChild(
-                    el('div', { className: 'stat-card' }, [
-                        el('div', { className: 'stat-label', text: prod.nombre }),
-                        el('div', { className: 'stat-value', text: String(prod.cantidad) }),
-                        el('div', {
-                            style: { fontSize: '12px', color: '#666', marginTop: '5px' },
-                            text: `$${(prod.precio || 0).toFixed(2)} c/u`
-                        })
-                    ])
-                );
-            });
-            productosCounters.appendChild(frag);
+            if (vendidos.length === 0) {
+                productosCounters.appendChild(el('div', { className: 'resumen-list-empty', text: 'Sin ítems vendidos aún' }));
+            } else {
+                const maxQty = Math.max(1, ...vendidos.map((p) => p.cantidad || 0));
+                const frag = document.createDocumentFragment();
+                vendidos.forEach((prod) => {
+                    const pct = Math.round(((prod.cantidad || 0) / maxQty) * 100);
+                    frag.appendChild(
+                        el('div', { className: 'resumen-prod-row' }, [
+                            el('div', { className: 'resumen-prod-top' }, [
+                                el('div', { className: 'resumen-prod-info' }, [
+                                    el('span', { className: 'resumen-prod-name', text: prod.nombre }),
+                                    el('small', { className: 'resumen-prod-meta', text: `${formatCurrency(prod.precio || 0)} c/u` })
+                                ]),
+                                el('span', { className: 'resumen-prod-qty', text: String(prod.cantidad) })
+                            ]),
+                            el('div', { className: 'resumen-prod-bar' }, [
+                                el('div', { className: 'resumen-prod-bar-fill', style: { width: `${pct}%` } })
+                            ])
+                        ])
+                    );
+                });
+                productosCounters.appendChild(frag);
+            }
         }
 
         if (desgloseCounters) {
             clearChildren(desgloseCounters);
-            const frag = document.createDocumentFragment();
-            (resumen.productos_desglosados || []).forEach((prod) => {
-                frag.appendChild(
-                    el('div', { className: 'stat-card' }, [
-                        el('div', { className: 'stat-label', text: prod.nombre }),
-                        el('div', { className: 'stat-value', text: String(prod.cantidad) }),
-                        el('div', {
-                            style: { fontSize: '12px', color: '#666', marginTop: '5px' },
-                            text: 'Unidades individuales'
-                        })
-                    ])
-                );
-            });
-            desgloseCounters.appendChild(frag);
+            if (desglosados.length === 0) {
+                desgloseCounters.appendChild(el('div', { className: 'resumen-list-empty', text: 'Sin productos individuales aún' }));
+            } else {
+                const maxQty = Math.max(1, ...desglosados.map((p) => p.cantidad || 0));
+                const frag = document.createDocumentFragment();
+                desglosados.forEach((prod) => {
+                    const pct = Math.round(((prod.cantidad || 0) / maxQty) * 100);
+                    frag.appendChild(
+                        el('div', { className: 'resumen-prod-row' }, [
+                            el('div', { className: 'resumen-prod-top' }, [
+                                el('span', { className: 'resumen-prod-name', text: prod.nombre }),
+                                el('span', { className: 'resumen-prod-qty resumen-prod-qty-accent', text: `${prod.cantidad} u.` })
+                            ]),
+                            el('div', { className: 'resumen-prod-bar' }, [
+                                el('div', { className: 'resumen-prod-bar-fill resumen-prod-bar-accent', style: { width: `${pct}%` } })
+                            ])
+                        ])
+                    );
+                });
+                desgloseCounters.appendChild(frag);
+            }
         }
     }
 
@@ -108,12 +134,12 @@ export function initStatsPage(container = createAppContainer()) {
 
         setText('totalDelivery', Math.round(r.total_delivery || 0));
         setText('totalRetiro', Math.round(r.total_retiro || 0));
-        setText('pendienteCobro', `$${(r.pendiente_cobro || 0).toFixed(2)}`);
-        setText('efectivoCobrado', `$${(r.efectivo_cobrado || 0).toFixed(2)}`);
-        setText('transferenciaCobrada', `$${(r.transferencia_cobrada || 0).toFixed(2)}`);
-        setText('donacionesEfectivo', `$${(r.donaciones_efectivo || 0).toFixed(2)}`);
-        setText('donacionesTransferencia', `$${(r.donaciones_transferencia || 0).toFixed(2)}`);
-        setText('totalCobrado', `$${(r.total_cobrado || 0).toFixed(2)}`);
+        setText('pendienteCobro', formatCurrency(r.pendiente_cobro || 0));
+        setText('efectivoCobrado', formatCurrency(r.efectivo_cobrado || 0));
+        setText('transferenciaCobrada', formatCurrency(r.transferencia_cobrada || 0));
+        setText('donacionesEfectivo', formatCurrency(r.donaciones_efectivo || 0));
+        setText('donacionesTransferencia', formatCurrency(r.donaciones_transferencia || 0));
+        setText('totalCobrado', formatCurrency(r.total_cobrado || 0));
         setText('ventasSinPagar', Math.round(r.ventas_sin_pagar || 0));
         setText('ventasPagadas', Math.round(r.ventas_pagadas || 0));
         setText('ventasEntregadas', Math.round(r.ventas_entregadas || 0));

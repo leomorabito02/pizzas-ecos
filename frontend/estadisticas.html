@@ -57,91 +57,135 @@
 
         <!-- TAB 1: RESUMEN GENERAL -->
         <div id="tab-resumen" class="tab-content active">
-            
-            <!-- Sección: Ventas por Producto (Dinámico) -->
-            <div class="resumen-section">
-                <h2 style="margin-bottom: 15px; color: #333; display: flex; align-items: center; gap: 8px;"><span class="material-symbols-outlined">inventory_2</span> Ventas por Ítem (Incluye Combos)</h2>
-                <div class="stats-grid" id="productosCounters">
-                    <!-- Los contadores de productos se generarán dinámicamente aquí -->
-                </div>
-            </div>
 
-            <!-- Sección: Desglose de Productos (Dinámico) -->
-            <div class="resumen-section" style="margin-top: 30px;">
-                <h2 style="margin-bottom: 15px; color: #333; display: flex; align-items: center; gap: 8px;"><span class="material-symbols-outlined">list_alt</span> Desglose de Productos Individuales</h2>
-                <div class="stats-grid" id="productosDesglosadosCounters">
-                    <!-- Los contadores desglosados se generarán dinámicamente aquí -->
-                </div>
-            </div>
+            <!-- 1. Resumen Financiero (Hero + Desglose Ventas vs Donaciones) -->
+            <section class="resumen-section">
+                <h2 class="resumen-heading">
+                    <span class="material-symbols-outlined">payments</span> Dinero y Pagos
+                </h2>
 
-            <!-- Sección: Ventas -->
-            <div class="resumen-section" style="margin-top: 30px;">
-                <h2 style="margin-bottom: 15px; color: #333; display: flex; align-items: center; gap: 8px;"><span class="material-symbols-outlined">description</span> Ventas</h2>
-                <div class="stats-grid">
-                    <div class="stat-card">
-                        <div class="stat-label" style="display: flex; align-items: center; gap: 4px; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 18px;">local_shipping</span> Para Delivery</div>
-                        <div class="stat-value" id="totalDelivery">0</div>
+                <div class="resumen-hero-grid">
+                    <div class="resumen-hero-card resumen-hero-collected">
+                        <div class="resumen-hero-top">
+                            <span class="resumen-hero-label">
+                                <span class="material-symbols-outlined">monetization_on</span> Monto Total Cobrado
+                            </span>
+                            <span class="resumen-hero-tag">Ventas + Donaciones</span>
+                        </div>
+                        <div class="resumen-hero-value" id="totalCobrado">$0.00</div>
                     </div>
-                    <div class="stat-card">
-                        <div class="stat-label" style="display: flex; align-items: center; gap: 4px; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 18px;">storefront</span> Para Retiro</div>
-                        <div class="stat-value" id="totalRetiro">0</div>
-                    </div>
-                </div>
-            </div>
 
-            <!-- Sección: Dinero y Pagos -->
-            <div class="resumen-section" style="margin-top: 30px;">
-                <h2 style="margin-bottom: 15px; color: #333; display: flex; align-items: center; gap: 8px;"><span class="material-symbols-outlined">payments</span> Dinero y Pagos</h2>
-                <div class="stats-grid">
-                    <div class="stat-card">
-                        <div class="stat-label" style="display: flex; align-items: center; gap: 4px; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 18px;">schedule</span> Monto Pendiente de Cobro</div>
-                        <div class="stat-value" id="pendienteCobro">$0.00</div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-label" style="display: flex; align-items: center; gap: 4px; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 18px;">payments</span> Monto Cobrado en Efectivo</div>
-                        <div class="stat-value" id="efectivoCobrado">$0.00</div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-label" style="display: flex; align-items: center; gap: 4px; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 18px;">account_balance</span> Monto Cobrado por Transferencia</div>
-                        <div class="stat-value" id="transferenciaCobrada">$0.00</div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-label" style="display: flex; align-items: center; gap: 4px; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 18px;">volunteer_activism</span> Donaciones en Efectivo</div>
-                        <div class="stat-value" id="donacionesEfectivo">$0.00</div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-label" style="display: flex; align-items: center; gap: 4px; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 18px;">volunteer_activism</span> Donaciones por Transferencia</div>
-                        <div class="stat-value" id="donacionesTransferencia">$0.00</div>
-                    </div>
-                    <div class="stat-card highlight">
-                        <div class="stat-label" style="display: flex; align-items: center; gap: 4px; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 18px;">monetization_on</span> Monto Total Cobrado</div>
-                        <div class="stat-value" id="totalCobrado">$0.00</div>
+                    <div class="resumen-hero-card resumen-hero-pending">
+                        <div class="resumen-hero-top">
+                            <span class="resumen-hero-label">
+                                <span class="material-symbols-outlined">schedule</span> Pendiente de Cobro
+                            </span>
+                            <span class="resumen-hero-tag resumen-hero-tag-warn">Por cobrar</span>
+                        </div>
+                        <div class="resumen-hero-value" id="pendienteCobro">$0.00</div>
                     </div>
                 </div>
-            </div>
 
-            <!-- Sección: Estados de Ventas -->
-            <div class="resumen-section" style="margin-top: 30px;">
-                <h2 style="margin-bottom: 15px; color: #333; display: flex; align-items: center; gap: 8px;"><span class="material-symbols-outlined">analytics</span> Estados de Ventas</h2>
-                <div class="stats-grid">
-                    <div class="stat-card">
-                        <div class="stat-label" style="display: flex; align-items: center; gap: 4px; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 18px;">hourglass_empty</span> Ventas Sin Pagar</div>
-                        <div class="stat-value" id="ventasSinPagar">0</div>
+                <div class="resumen-money-split">
+                    <div class="resumen-group-card resumen-group-sales">
+                        <div class="resumen-group-header">
+                            <span class="material-symbols-outlined">point_of_sale</span>
+                            <span>Ventas Cobradas</span>
+                        </div>
+                        <div class="resumen-group-rows">
+                            <div class="resumen-group-row">
+                                <span><span class="material-symbols-outlined">payments</span> Efectivo</span>
+                                <strong id="efectivoCobrado">$0.00</strong>
+                            </div>
+                            <div class="resumen-group-row">
+                                <span><span class="material-symbols-outlined">account_balance</span> Transferencia</span>
+                                <strong id="transferenciaCobrada">$0.00</strong>
+                            </div>
+                        </div>
                     </div>
-                    <div class="stat-card">
-                        <div class="stat-label" style="display: flex; align-items: center; gap: 4px; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 18px;">check_circle</span> Ventas Pagadas</div>
-                        <div class="stat-value" id="ventasPagadas">0</div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-label" style="display: flex; align-items: center; gap: 4px; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 18px;">local_shipping</span> Ventas Entregadas</div>
-                        <div class="stat-value" id="ventasEntregadas">0</div>
-                    </div>
-                    <div class="stat-card highlight">
-                        <div class="stat-label" style="display: flex; align-items: center; gap: 4px; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 18px;">equalizer</span> Total de Ventas</div>
-                        <div class="stat-value" id="totalVentas">0</div>
+
+                    <div class="resumen-group-card resumen-group-donations">
+                        <div class="resumen-group-header">
+                            <span class="material-symbols-outlined">volunteer_activism</span>
+                            <span>Donaciones</span>
+                        </div>
+                        <div class="resumen-group-rows">
+                            <div class="resumen-group-row">
+                                <span><span class="material-symbols-outlined">payments</span> Efectivo</span>
+                                <strong id="donacionesEfectivo">$0.00</strong>
+                            </div>
+                            <div class="resumen-group-row">
+                                <span><span class="material-symbols-outlined">account_balance</span> Transferencia</span>
+                                <strong id="donacionesTransferencia">$0.00</strong>
+                            </div>
+                        </div>
                     </div>
                 </div>
-            </div>
+            </section>
+
+            <!-- 2. Operación: Estados de Ventas y Modalidad de Entrega -->
+            <section class="resumen-section">
+                <h2 class="resumen-heading">
+                    <span class="material-symbols-outlined">analytics</span> Pedidos y Entregas
+                </h2>
+
+                <div class="resumen-ops-grid">
+                    <div class="resumen-kpi-tile resumen-kpi-total">
+                        <span class="resumen-kpi-label"><span class="material-symbols-outlined">equalizer</span> Total Ventas</span>
+                        <strong class="resumen-kpi-value" id="totalVentas">0</strong>
+                    </div>
+                    <div class="resumen-kpi-tile resumen-kpi-unpaid">
+                        <span class="resumen-kpi-label"><span class="material-symbols-outlined">hourglass_empty</span> Sin Pagar</span>
+                        <strong class="resumen-kpi-value" id="ventasSinPagar">0</strong>
+                    </div>
+                    <div class="resumen-kpi-tile resumen-kpi-paid">
+                        <span class="resumen-kpi-label"><span class="material-symbols-outlined">check_circle</span> Pagadas</span>
+                        <strong class="resumen-kpi-value" id="ventasPagadas">0</strong>
+                    </div>
+                    <div class="resumen-kpi-tile resumen-kpi-delivered">
+                        <span class="resumen-kpi-label"><span class="material-symbols-outlined">local_shipping</span> Entregadas</span>
+                        <strong class="resumen-kpi-value" id="ventasEntregadas">0</strong>
+                    </div>
+                </div>
+
+                <div class="resumen-delivery-bar">
+                    <div class="resumen-delivery-pill">
+                        <span class="material-symbols-outlined">local_shipping</span>
+                        <span>Para Delivery</span>
+                        <strong id="totalDelivery">0</strong>
+                    </div>
+                    <div class="resumen-delivery-pill">
+                        <span class="material-symbols-outlined">storefront</span>
+                        <span>Para Retiro</span>
+                        <strong id="totalRetiro">0</strong>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 3. Productos: Desglose Individual vs Ventas por Ítem -->
+            <section class="resumen-section">
+                <h2 class="resumen-heading">
+                    <span class="material-symbols-outlined">local_pizza</span> Producción y Productos
+                </h2>
+
+                <div class="resumen-products-split">
+                    <div class="resumen-list-card">
+                        <div class="resumen-list-header">
+                            <span><span class="material-symbols-outlined">list_alt</span> Productos Individuales (Cocina)</span>
+                            <span class="resumen-list-badge" id="totalUnidadesDesglose">0 u.</span>
+                        </div>
+                        <div class="resumen-list-body" id="productosDesglosadosCounters"></div>
+                    </div>
+
+                    <div class="resumen-list-card">
+                        <div class="resumen-list-header">
+                            <span><span class="material-symbols-outlined">inventory_2</span> Ventas por Ítem (Incluye Combos)</span>
+                            <span class="resumen-list-badge" id="totalItemsVendidos">0 ítems</span>
+                        </div>
+                        <div class="resumen-list-body" id="productosCounters"></div>
+                    </div>
+                </div>
+            </section>
         </div>
 
         <!-- TAB 2: VENDEDORES -->

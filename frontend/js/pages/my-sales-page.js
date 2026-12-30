@@ -2,6 +2,7 @@ import { createAppContainer } from '../core/container.js';
 import {
     clearChildren,
     el,
+    formatCurrency,
     formatEstado,
     icon,
     parseArgentinoFloat,
@@ -58,17 +59,19 @@ export function initMySalesPage(container = createAppContainer()) {
         setText('myVentasCobradas', r.ventas_pagadas || 0);
         setText('myVentasPendientes', r.ventas_sin_pagar || 0);
         setText('myVentasEntregadas', r.ventas_entregadas || 0);
+        setText('myTotalDelivery', r.total_delivery || 0);
+        setText('myTotalRetiro', r.total_retiro || 0);
 
-        setText('myMontoCobrado', `$${(r.pagado || 0).toFixed(2)}`);
-        setText('myCobradoDetalle', `Efectivo: $${(r.pagado_efectivo || 0).toFixed(2)} · Transf.: $${(r.pagado_transferencia || 0).toFixed(2)}`);
+        setText('myMontoCobrado', formatCurrency(r.pagado || 0));
+        setText('myTotalVendidoTag', `Total vendido: ${formatCurrency(r.total || 0)}`);
+        setText('myCobradoEfectivo', formatCurrency(r.pagado_efectivo || 0));
+        setText('myCobradoTransf', formatCurrency(r.pagado_transferencia || 0));
 
-        setText('myMontoPendiente', `$${(r.deuda || 0).toFixed(2)}`);
-        setText('myPendienteDetalle', `Efectivo: $${(r.deuda_efectivo || 0).toFixed(2)} · Transf.: $${(r.deuda_transferencia || 0).toFixed(2)}`);
+        setText('myMontoPendiente', formatCurrency(r.deuda || 0));
+        setText('myPendienteEfectivo', formatCurrency(r.deuda_efectivo || 0));
+        setText('myPendienteTransf', formatCurrency(r.deuda_transferencia || 0));
 
-        setText('myMontoTotal', `$${(r.total || 0).toFixed(2)}`);
-        setText('myEntregasDetalle', `Delivery: ${r.total_delivery || 0} · Retiro: ${r.total_retiro || 0}`);
-
-        // Products sold (Ventas + Productos individuales desglosados)
+        // Products sold (Productos individuales + Ventas por ítem con barras proporcionales)
         if (productosListEl) {
             clearChildren(productosListEl);
             const prods = r.productos_vendidos || [];
@@ -76,41 +79,54 @@ export function initMySalesPage(container = createAppContainer()) {
             const totalItemsVendidos = prods.reduce((sum, p) => sum + (p.cantidad || 0), 0);
             const totalUnidades = desglose.reduce((sum, p) => sum + (p.cantidad || 0), 0);
 
-            const ventasSection = el('div', { className: 'vendedor-section' }, [
-                el('div', { className: 'vendedor-section-header' }, [
-                    el('span', { className: 'vendedor-section-title' }, [
-                        icon('inventory_2', { fontSize: '16px' }),
-                        ' Ventas'
-                    ]),
-                    el('span', { className: 'vendedor-section-badge', text: `${totalItemsVendidos} ítems` })
+            const maxDesg = Math.max(1, ...desglose.map((p) => p.cantidad || 0));
+            const individualCard = el('div', { className: 'resumen-list-card' }, [
+                el('div', { className: 'resumen-list-header' }, [
+                    el('span', {}, [icon('list_alt'), ' Productos Individuales']),
+                    el('span', { className: 'resumen-list-badge', text: `${totalUnidades} u.` })
                 ]),
-                prods.length > 0
-                    ? el('div', { className: 'vendedor-product-list' }, prods.map((p) => el('div', { className: 'vendedor-product-row' }, [
-                        el('span', { className: 'vendedor-product-name', text: p.nombre }),
-                        el('span', { className: 'vendedor-product-qty', text: String(p.cantidad) })
-                    ])))
-                    : el('div', { className: 'vendedor-empty-note', text: 'Todavía no registraste ventas.' })
+                el('div', { className: 'resumen-list-body' }, desglose.length > 0
+                    ? desglose.map((p) => {
+                        const pct = Math.round(((p.cantidad || 0) / maxDesg) * 100);
+                        return el('div', { className: 'resumen-prod-row' }, [
+                            el('div', { className: 'resumen-prod-top' }, [
+                                el('span', { className: 'resumen-prod-name', text: p.nombre }),
+                                el('span', { className: 'resumen-prod-qty resumen-prod-qty-accent', text: `${p.cantidad} u.` })
+                            ]),
+                            el('div', { className: 'resumen-prod-bar' }, [
+                                el('div', { className: 'resumen-prod-bar-fill resumen-prod-bar-accent', style: { width: `${pct}%` } })
+                            ])
+                        ]);
+                    })
+                    : [el('div', { className: 'resumen-list-empty', text: 'Sin productos individuales aún' })]
+                )
             ]);
 
-            productosListEl.appendChild(ventasSection);
-
-            if (desglose.length > 0) {
-                productosListEl.appendChild(
-                    el('div', { className: 'vendedor-section' }, [
-                        el('div', { className: 'vendedor-section-header' }, [
-                            el('span', { className: 'vendedor-section-title' }, [
-                                icon('local_pizza', { fontSize: '16px' }),
-                                ' Productos individuales'
+            const maxProd = Math.max(1, ...prods.map((p) => p.cantidad || 0));
+            const ventasCard = el('div', { className: 'resumen-list-card' }, [
+                el('div', { className: 'resumen-list-header' }, [
+                    el('span', {}, [icon('inventory_2'), ' Ventas por Ítem (Incluye Combos)']),
+                    el('span', { className: 'resumen-list-badge', text: `${totalItemsVendidos} ${totalItemsVendidos === 1 ? 'ítem' : 'ítems'}` })
+                ]),
+                el('div', { className: 'resumen-list-body' }, prods.length > 0
+                    ? prods.map((p) => {
+                        const pct = Math.round(((p.cantidad || 0) / maxProd) * 100);
+                        return el('div', { className: 'resumen-prod-row' }, [
+                            el('div', { className: 'resumen-prod-top' }, [
+                                el('span', { className: 'resumen-prod-name', text: p.nombre }),
+                                el('span', { className: 'resumen-prod-qty', text: String(p.cantidad) })
                             ]),
-                            el('span', { className: 'vendedor-section-badge', text: `${totalUnidades} u.` })
-                        ]),
-                        el('div', { className: 'vendedor-product-list' }, desglose.map((p) => el('div', { className: 'vendedor-product-row' }, [
-                            el('span', { className: 'vendedor-product-name', text: p.nombre }),
-                            el('span', { className: 'vendedor-product-qty', text: String(p.cantidad) })
-                        ])))
-                    ])
-                );
-            }
+                            el('div', { className: 'resumen-prod-bar' }, [
+                                el('div', { className: 'resumen-prod-bar-fill', style: { width: `${pct}%` } })
+                            ])
+                        ]);
+                    })
+                    : [el('div', { className: 'resumen-list-empty', text: 'Todavía no registraste ventas.' })]
+                )
+            ]);
+
+            productosListEl.appendChild(individualCard);
+            productosListEl.appendChild(ventasCard);
         }
 
         // Debtors list with quick edit action
