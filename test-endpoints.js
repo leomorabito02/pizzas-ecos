@@ -237,16 +237,17 @@ async function testUpdateProducto() {
 }
 
 async function testValidationErrors() {
-  // Probar crear producto con datos inválidos
-  const invalidProducto = {
-    tipo_pizza: '', // Requerido vacío
-    descripcion: 'Test',
-    precio: -100 // Precio negativo
+  // Probar crear venta con datos inválidos (endpoint público: debe retornar 400 Bad Request)
+  const invalidVenta = {
+    vendedor: '',
+    cliente: '',
+    items: [],
+    payment_method: 'invalid'
   };
 
-  const response = await makeRequest(`${API_BASE}/productos`, {
+  const response = await makeRequest(`${API_BASE}/ventas`, {
     method: 'POST',
-    body: invalidProducto
+    body: invalidVenta
   });
 
   // Debería retornar 400 Bad Request
@@ -431,7 +432,7 @@ async function main() {
   // Pruebas adicionales
   console.log(`\n${colors.bold}🔧 Pruebas Avanzadas${colors.reset}`);
   await runTest('Validaciones de entrada', testValidationErrors);
-  // await runTest('Acceso no autorizado', testUnauthorizedAccess); // Temporalmente deshabilitado
+  await runTest('Acceso no autorizado', testUnauthorizedAccess);
   await runTest('Endpoints legacy eliminados (404)', testLegacyEndpointsRemoved);
   await runTest('Headers CORS', testCORSHeaders);
   await runTest('Límites de datos', testDataLimits);
