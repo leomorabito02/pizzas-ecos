@@ -318,14 +318,17 @@ func TestSaleService_GetStatistics_IncludesDonations(t *testing.T) {
 		t.Fatalf("GetStatistics() error = %v", err)
 	}
 	resumen := stats["resumen"].(map[string]interface{})
-	if resumen["efectivo_cobrado"] != 11500.0 {
-		t.Errorf("efectivo_cobrado = %v, want 11500", resumen["efectivo_cobrado"])
+	if resumen["efectivo_cobrado"] != 10000.0 {
+		t.Errorf("efectivo_cobrado = %v, want 10000 (sales only)", resumen["efectivo_cobrado"])
 	}
-	if resumen["transferencia_cobrada"] != 7500.0 {
-		t.Errorf("transferencia_cobrada = %v, want 7500", resumen["transferencia_cobrada"])
+	if resumen["transferencia_cobrada"] != 5000.0 {
+		t.Errorf("transferencia_cobrada = %v, want 5000 (sales only)", resumen["transferencia_cobrada"])
+	}
+	if resumen["donaciones_efectivo"] != 1500.0 || resumen["donaciones_transferencia"] != 2500.0 {
+		t.Errorf("unexpected donation breakdown: %+v", resumen)
 	}
 	if resumen["total_cobrado"] != 19000.0 {
-		t.Errorf("total_cobrado = %v, want 19000", resumen["total_cobrado"])
+		t.Errorf("total_cobrado = %v, want 19000 (sales + donations)", resumen["total_cobrado"])
 	}
 	if resumen["donaciones_total"] != 4000.0 || resumen["donaciones_cantidad"] != 2 {
 		t.Errorf("unexpected donation summary fields: %+v", resumen)

@@ -211,13 +211,7 @@ func (s *saleService) GetStatistics(ctx context.Context, limit, offset int) (map
 		resumen["donaciones_transferencia"] = donSummary.Transferencia
 		resumen["donaciones_total"] = donSummary.Total
 
-		// Donations count toward total collected revenue without skewing product/vendor counts.
-		if ef, ok := resumen["efectivo_cobrado"].(float64); ok {
-			resumen["efectivo_cobrado"] = ef + donSummary.Efectivo
-		}
-		if tr, ok := resumen["transferencia_cobrada"].(float64); ok {
-			resumen["transferencia_cobrada"] = tr + donSummary.Transferencia
-		}
+		// Donations add to total collected revenue while keeping sales cash/transfer totals separate.
 		if tot, ok := resumen["total_cobrado"].(float64); ok {
 			resumen["total_cobrado"] = tot + donSummary.Total
 		}

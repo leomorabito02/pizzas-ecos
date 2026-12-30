@@ -106,9 +106,12 @@
                         <div class="stat-value" id="transferenciaCobrada">$0.00</div>
                     </div>
                     <div class="stat-card">
-                        <div class="stat-label" style="display: flex; align-items: center; gap: 4px; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 18px;">volunteer_activism</span> Donaciones Recaudadas</div>
-                        <div class="stat-value" id="totalDonacionesMonto">$0.00</div>
-                        <small id="totalDonacionesCount" style="color: #666; font-size: 12px;">0 donaciones</small>
+                        <div class="stat-label" style="display: flex; align-items: center; gap: 4px; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 18px;">volunteer_activism</span> Donaciones en Efectivo</div>
+                        <div class="stat-value" id="donacionesEfectivo">$0.00</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label" style="display: flex; align-items: center; gap: 4px; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 18px;">volunteer_activism</span> Donaciones por Transferencia</div>
+                        <div class="stat-value" id="donacionesTransferencia">$0.00</div>
                     </div>
                     <div class="stat-card highlight">
                         <div class="stat-label" style="display: flex; align-items: center; gap: 4px; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 18px;">monetization_on</span> Monto Total Cobrado</div>
@@ -145,13 +148,14 @@
         <div id="tab-vendedores" class="tab-content">
             <!-- Filtros de Vendedores -->
             <div class="filters-container" style="margin-bottom: 20px;">
-                <!-- Filtro 1: Estado de Ventas -->
+                <!-- Filtro 1: Ordenar Vendedores -->
                 <div class="filter-item">
-                    <label for="filtroEstadoVendedores" style="display: flex; align-items: center; gap: 4px;"><span class="material-symbols-outlined" style="font-size: 18px;">analytics</span> Estado:</label>
-                    <select id="filtroEstadoVendedores">
-                        <option value="">Ver todos</option>
-                        <option value="con-ventas">Con ventas</option>
-                        <option value="sin-ventas">Sin ventas</option>
+                    <label for="ordenarVendedores" style="display: flex; align-items: center; gap: 4px;"><span class="material-symbols-outlined" style="font-size: 18px;">sort</span> Ordenar por:</label>
+                    <select id="ordenarVendedores">
+                        <option value="ventas-desc">Más ventas</option>
+                        <option value="ventas-asc">Menos ventas</option>
+                        <option value="nombre-asc">Alfabético (A-Z)</option>
+                        <option value="nombre-desc">Alfabético (Z-A)</option>
                     </select>
                 </div>
 

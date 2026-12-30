@@ -46,7 +46,7 @@ export function initStatsPage(container = createAppContainer()) {
     const filtroEntrega = document.getElementById('filtroEntrega');
     const filtroPago = document.getElementById('filtroPago');
     const filtroLimit = document.getElementById('filtroLimitVentas');
-    const filtroEstadoVend = document.getElementById('filtroEstadoVendedores');
+    const ordenarVendedores = document.getElementById('ordenarVendedores');
     const filtroVendEsp = document.getElementById('filtroVendedorEspecifico');
     const optgroupVendedores = document.getElementById('optgroupVendedores');
     const footerUserBadge = document.getElementById('userStatusFooter');
@@ -111,9 +111,8 @@ export function initStatsPage(container = createAppContainer()) {
         setText('pendienteCobro', `$${(r.pendiente_cobro || 0).toFixed(2)}`);
         setText('efectivoCobrado', `$${(r.efectivo_cobrado || 0).toFixed(2)}`);
         setText('transferenciaCobrada', `$${(r.transferencia_cobrada || 0).toFixed(2)}`);
-        const donCount = Math.round(r.donaciones_cantidad || 0);
-        setText('totalDonacionesMonto', `$${(r.donaciones_total || 0).toFixed(2)}`);
-        setText('totalDonacionesCount', `${donCount} ${donCount === 1 ? 'donación' : 'donaciones'}`);
+        setText('donacionesEfectivo', `$${(r.donaciones_efectivo || 0).toFixed(2)}`);
+        setText('donacionesTransferencia', `$${(r.donaciones_transferencia || 0).toFixed(2)}`);
         setText('totalCobrado', `$${(r.total_cobrado || 0).toFixed(2)}`);
         setText('ventasSinPagar', Math.round(r.ventas_sin_pagar || 0));
         setText('ventasPagadas', Math.round(r.ventas_pagadas || 0));
@@ -153,25 +152,28 @@ export function initStatsPage(container = createAppContainer()) {
             return;
         }
 
-        const estadoFilter = filtroEstadoVend?.value || '';
+        const orderBy = ordenarVendedores?.value || 'ventas-desc';
         const nombreFilter = filtroVendEsp?.value || '';
 
-        const filtrados = vendedores.filter((v) => {
-            const hasSales = (v.cantidad || 0) > 0;
-            if (estadoFilter === 'con-ventas' && !hasSales) return false;
-            if (estadoFilter === 'sin-ventas' && hasSales) return false;
-            if (nombreFilter && v.nombre !== nombreFilter) return false;
-            return true;
-        });
+        const filtrados = vendedores
+            .filter((v) => !nombreFilter || v.nombre === nombreFilter)
+            .sort((a, b) => {
+                if (orderBy === 'ventas-asc') {
+                    return (a.cantidad || 0) - (b.cantidad || 0) || a.nombre.localeCompare(b.nombre, 'es');
+                }
+                if (orderBy === 'nombre-asc') {
+                    return a.nombre.localeCompare(b.nombre, 'es');
+                }
+                if (orderBy === 'nombre-desc') {
+                    return b.nombre.localeCompare(a.nombre, 'es');
+                }
+                return (b.cantidad || 0) - (a.cantidad || 0) || a.nombre.localeCompare(b.nombre, 'es');
+            });
 
         if (filtrados.length === 0) {
-            const msg = estadoFilter === 'con-ventas'
-                ? 'No hay vendedores con ventas'
-                : estadoFilter === 'sin-ventas'
-                    ? 'No hay vendedores sin ventas'
-                    : nombreFilter
-                        ? `No se encontró el vendedor "${nombreFilter}"`
-                        : 'No hay vendedores';
+            const msg = nombreFilter
+                ? `No se encontró el vendedor "${nombreFilter}"`
+                : 'No hay vendedores';
             vendedoresDetail.appendChild(el('div', { style: { padding: '20px', textAlign: 'center', color: '#999' }, text: msg }));
             return;
         }
@@ -354,13 +356,7 @@ export function initStatsPage(container = createAppContainer()) {
     function updateOptgroupVendedores() {
         if (!optgroupVendedores) return;
         clearChildren(optgroupVendedores);
-        const all = [...(state.datosVentas.vendedores || [])].sort((a, b) => a.nombre.localeCompare(b.nombre));
-        const estadoActual = filtroEstadoVend?.value || '';
-        const list = all.filter((v) => {
-            if (estadoActual === 'con-ventas') return (v.cantidad || 0) > 0;
-            if (estadoActual === 'sin-ventas') return (v.cantidad || 0) === 0;
-            return true;
-        });
+        const list = [...(state.datosVentas.vendedores || [])].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 
         const frag = document.createDocumentFragment();
         list.forEach((v) => {
@@ -398,11 +394,7 @@ export function initStatsPage(container = createAppContainer()) {
         filtroEntrega?.addEventListener('change', renderVentas);
         filtroPago?.addEventListener('change', renderVentas);
 
-        filtroEstadoVend?.addEventListener('change', () => {
-            if (filtroVendEsp) filtroVendEsp.value = '';
-            updateOptgroupVendedores();
-            renderVendedores();
-        });
+        ordenarVendedores?.addEventListener('change', renderVendedores);
         filtroVendEsp?.addEventListener('change', renderVendedores);
 
         document.getElementById('btnPrevPage')?.addEventListener('click', () => {
