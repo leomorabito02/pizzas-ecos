@@ -244,3 +244,35 @@ export class UsersApi {
         });
     }
 }
+
+export class DonationsApi {
+    constructor(http, config) {
+        this._http = http;
+        this._config = config;
+    }
+
+    create(payload) {
+        return this._http.request('/donaciones', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+            invalidatePrefixes: ['stats:', 'donations:']
+        });
+    }
+
+    list({ limit = 20, page = 1, bypassCache = false, signal = null } = {}) {
+        const qs = `?limit=${encodeURIComponent(limit)}&page=${encodeURIComponent(page)}`;
+        return this._http.request(`/donaciones${qs}`, {
+            cacheKey: `donations:${limit}:${page}`,
+            cacheTTL: this._config.cacheTTL.sales,
+            bypassCache,
+            signal
+        });
+    }
+
+    delete(id) {
+        return this._http.request(`/donaciones/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+            invalidatePrefixes: ['stats:', 'donations:']
+        });
+    }
+}

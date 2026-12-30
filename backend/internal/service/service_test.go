@@ -25,6 +25,7 @@ type mockSaleRepo struct {
 	insertErr      error
 	belongsResult  bool
 	vendorSummary  *domain.VendorSummary
+	summary        map[string]interface{}
 }
 
 func (m *mockSaleRepo) InsertSale(ctx context.Context, clienteID *int, vendedorID int, total float64, paymentMethod, estado, tipoEntrega string) (int, error) {
@@ -60,6 +61,9 @@ func (m *mockSaleRepo) GetAllSales(ctx context.Context, includeCancelled bool, l
 	return nil, nil
 }
 func (m *mockSaleRepo) GetSummary(ctx context.Context) (map[string]interface{}, error) {
+	if m.summary != nil {
+		return m.summary, nil
+	}
 	return map[string]interface{}{}, nil
 }
 func (m *mockSaleRepo) GetVendorsWithStats(ctx context.Context) ([]map[string]interface{}, error) {
@@ -148,6 +152,21 @@ func (m *mockUserRepo) Update(ctx context.Context, id int, username, passwordHas
 }
 func (m *mockUserRepo) Delete(ctx context.Context, id int) error { return nil }
 
+type mockDonationRepo struct {
+	summary domain.DonationSummary
+}
+
+func (m *mockDonationRepo) Create(ctx context.Context, req *domain.CreateDonationRequest) (int, error) {
+	return 1, nil
+}
+func (m *mockDonationRepo) List(ctx context.Context, limit, offset int) ([]domain.Donacion, error) {
+	return nil, nil
+}
+func (m *mockDonationRepo) GetSummary(ctx context.Context) (domain.DonationSummary, error) {
+	return m.summary, nil
+}
+func (m *mockDonationRepo) Delete(ctx context.Context, id int) error { return nil }
+
 func TestSaleService_CreateSale_UsesServerSidePrices(t *testing.T) {
 	// Arrange: client tries to tamper price from 2500 to 1
 	txMgr := &fakeTxManager{}
@@ -155,7 +174,7 @@ func TestSaleService_CreateSale_UsesServerSidePrices(t *testing.T) {
 	prodRepo := &mockProductRepo{prices: map[int]float64{1: 2500.0}}
 	vendorRepo := &mockVendorRepo{id: 3}
 	custRepo := &mockCustomerRepo{}
-	svc := NewSaleService(txMgr, saleRepo, prodRepo, vendorRepo, custRepo)
+	svc := NewSaleService(txMgr, saleRepo, prodRepo, vendorRepo, custRepo, &mockDonationRepo{})
 
 	req := &domain.CreateSaleRequest{
 		Vendedor:      "Juan Pérez",
@@ -191,7 +210,7 @@ func TestSaleService_CreateSale_UsesServerSidePrices(t *testing.T) {
 
 func TestSaleService_CreateSale_RejectsUnknownProduct(t *testing.T) {
 	// Arrange
-	svc := NewSaleService(&fakeTxManager{}, &mockSaleRepo{}, &mockProductRepo{prices: map[int]float64{}}, &mockVendorRepo{id: 1}, &mockCustomerRepo{})
+	svc := NewSaleService(&fakeTxManager{}, &mockSaleRepo{}, &mockProductRepo{prices: map[int]float64{}}, &mockVendorRepo{id: 1}, &mockCustomerRepo{}, &mockDonationRepo{})
 	req := &domain.CreateSaleRequest{
 		Vendedor: "Juan", Cliente: "Ana",
 		Items: []domain.ProductItem{{ProductID: 999, Cantidad: 1}},
@@ -236,7 +255,7 @@ func TestSaleService_UpdateSale_RejectsForeignVendorSale(t *testing.T) {
 	// Arrange
 	vID := 5
 	saleRepo := &mockSaleRepo{belongsResult: false}
-	svc := NewSaleService(&fakeTxManager{}, saleRepo, &mockProductRepo{}, &mockVendorRepo{}, &mockCustomerRepo{})
+	svc := NewSaleService(&fakeTxManager{}, saleRepo, &mockProductRepo{}, &mockVendorRepo{}, &mockCustomerRepo{}, &mockDonationRepo{})
 	req := &domain.UpdateSaleRequest{
 		VendedorID:    &vID,
 		Estado:        "pagada",
@@ -258,7 +277,7 @@ func TestSaleService_GetVendorDashboard(t *testing.T) {
 	saleRepo := &mockSaleRepo{
 		vendorSummary: &domain.VendorSummary{VentasTotales: 4, VentasPagadas: 3, VentasSinPagar: 1, Pagado: 9000, Deuda: 3000},
 	}
-	svc := NewSaleService(&fakeTxManager{}, saleRepo, &mockProductRepo{}, &mockVendorRepo{id: 2}, &mockCustomerRepo{})
+	svc := NewSaleService(&fakeTxManager{}, saleRepo, &mockProductRepo{}, &mockVendorRepo{id: 2}, &mockCustomerRepo{}, &mockDonationRepo{})
 
 	// Act
 	dash, err := svc.GetVendorDashboard(context.Background(), 2, 10, 0)
@@ -269,5 +288,46 @@ func TestSaleService_GetVendorDashboard(t *testing.T) {
 	}
 	if dash.Vendedor.ID != 2 || dash.Resumen.VentasTotales != 4 || dash.Resumen.VentasSinPagar != 1 {
 		t.Errorf("unexpected dashboard: %+v", dash)
+	}
+}
+
+func TestSaleService_GetStatistics_IncludesDonations(t *testing.T) {
+	// Arrange
+	saleRepo := &mockSaleRepo{
+		summary: map[string]interface{}{
+			"efectivo_cobrado":      10000.0,
+			"transferencia_cobrada": 5000.0,
+			"total_cobrado":         15000.0,
+		},
+	}
+	donationRepo := &mockDonationRepo{
+		summary: domain.DonationSummary{
+			Count:         2,
+			Efectivo:      1500.0,
+			Transferencia: 2500.0,
+			Total:         4000.0,
+		},
+	}
+	svc := NewSaleService(&fakeTxManager{}, saleRepo, &mockProductRepo{}, &mockVendorRepo{}, &mockCustomerRepo{}, donationRepo)
+
+	// Act
+	stats, err := svc.GetStatistics(context.Background(), 10, 0)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("GetStatistics() error = %v", err)
+	}
+	resumen := stats["resumen"].(map[string]interface{})
+	if resumen["efectivo_cobrado"] != 11500.0 {
+		t.Errorf("efectivo_cobrado = %v, want 11500", resumen["efectivo_cobrado"])
+	}
+	if resumen["transferencia_cobrada"] != 7500.0 {
+		t.Errorf("transferencia_cobrada = %v, want 7500", resumen["transferencia_cobrada"])
+	}
+	if resumen["total_cobrado"] != 19000.0 {
+		t.Errorf("total_cobrado = %v, want 19000", resumen["total_cobrado"])
+	}
+	if resumen["donaciones_total"] != 4000.0 || resumen["donaciones_cantidad"] != 2 {
+		t.Errorf("unexpected donation summary fields: %+v", resumen)
 	}
 }

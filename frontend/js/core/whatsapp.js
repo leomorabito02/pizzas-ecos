@@ -129,6 +129,28 @@ export function buildWhatsAppMessage({
 }
 
 /**
+ * Builds a thank-you WhatsApp confirmation message for a completed donation.
+ */
+export function buildDonationWhatsAppMessage({ nombre = '', monto = 0, paymentMethod = '' }) {
+    const cleanName = String(nombre || '').trim();
+    const greeting = cleanName ? `¡Hola *${cleanName}*! 👋` : '¡Hola! 👋';
+    const lines = [
+        greeting,
+        'Muchas gracias por ayudar al grupo *Ecos de Esperanza* a irse de misión!',
+        '',
+        `*Donación recibida:* ${formatCurrency(monto)}`
+    ];
+    if (paymentMethod) {
+        lines.push(`*Método de pago:* ${formatPaymentMethod(paymentMethod)}`);
+    }
+    lines.push(
+        '',
+        'Tu aporte hace una gran diferencia. ¡Muchas gracias de corazón!'
+    );
+    return lines.join('\n');
+}
+
+/**
  * Builds a safe https://api.whatsapp.com/send URL with pre-filled UTF-8 encoded text
  * (avoids wa.me redirect bug that corrupts 4-byte UTF-8 emojis into replacement chars).
  */

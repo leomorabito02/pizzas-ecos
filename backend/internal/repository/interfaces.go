@@ -83,3 +83,11 @@ type ConfigRepository interface {
 	GetEventConfig(ctx context.Context) (domain.EventConfig, error)
 	SaveEventConfig(ctx context.Context, cfg domain.EventConfig) error
 }
+
+// DonationRepository handles persistence for monetary donations.
+type DonationRepository interface {
+	Create(ctx context.Context, req *domain.CreateDonationRequest) (int, error)
+	List(ctx context.Context, limit, offset int) ([]domain.Donacion, error)
+	GetSummary(ctx context.Context) (domain.DonationSummary, error)
+	Delete(ctx context.Context, id int) error
+}

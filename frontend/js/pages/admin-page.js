@@ -56,6 +56,7 @@ export function initAdminPage(container = createAppContainer()) {
             dashboard: 'Dashboard',
             productos: 'Gestión de Productos',
             vendedores: 'Gestión de Vendedores',
+            donaciones: 'Gestión de Donaciones',
             usuarios: 'Gestión de Usuarios',
             configuracion: 'Configuración de Entrega'
         };
@@ -64,6 +65,7 @@ export function initAdminPage(container = createAppContainer()) {
 
         if (section === 'productos') loadProductos();
         if (section === 'vendedores') loadVendedores();
+        if (section === 'donaciones') loadDonaciones();
         if (section === 'usuarios') loadUsuarios();
         if (section === 'configuracion') loadEventConfig();
     }
@@ -341,6 +343,62 @@ export function initAdminPage(container = createAppContainer()) {
         document.getElementById('editVendedorForm')?.reset();
     }
 
+    // ---- Donations ----
+
+    async function loadDonaciones(bypassCache = false) {
+        const containerEl = document.getElementById('donacionesTableContainer');
+        renderTableBlockSkeleton(containerEl, 4, 7);
+
+        try {
+            const resp = await api.donations.list({ limit: 100, page: 1, bypassCache });
+            const donaciones = Array.isArray(resp) ? resp : (resp?.data || []);
+            clearChildren(containerEl);
+
+            if (donaciones.length === 0) {
+                containerEl.appendChild(el('p', { className: 'no-data', text: 'No hay donaciones registradas' }));
+                return;
+            }
+
+            const tbody = el('tbody', {}, donaciones.map((d) => {
+                const monto = Number(d.monto) || 0;
+                const pago = d.payment_method === 'efectivo' ? 'Efectivo' : 'Transferencia';
+                const fecha = d.created_at ? new Date(d.created_at).toLocaleDateString() : '-';
+                return el('tr', {}, [
+                    el('td', { dataset: { label: 'ID' }, text: `#${d.id}` }),
+                    el('td', { dataset: { label: 'Donante' } }, [el('strong', { text: d.nombre || 'Anónimo' })]),
+                    el('td', { dataset: { label: 'Teléfono' }, text: d.telefono ? String(d.telefono) : '-' }),
+                    el('td', { dataset: { label: 'Monto' }, text: `$${monto.toFixed(2)}` }),
+                    el('td', { dataset: { label: 'Pago' }, text: pago }),
+                    el('td', { dataset: { label: 'Fecha' }, text: fecha }),
+                    el('td', { dataset: { label: 'Acciones' } }, [
+                        el('button', { type: 'button', className: 'btn-small btn-delete', dataset: { action: 'delete-donation', id: d.id }, text: 'Eliminar' })
+                    ])
+                ]);
+            }));
+
+            containerEl.appendChild(el('table', { className: 'admin-table' }, [
+                el('thead', {}, [el('tr', {}, ['ID', 'Donante', 'Teléfono', 'Monto', 'Pago', 'Fecha', 'Acciones'].map((h) => el('th', { text: h })))]),
+                tbody
+            ]));
+        } catch (err) {
+            clearChildren(containerEl);
+            containerEl.appendChild(el('p', { className: 'no-data', text: 'Error cargando donaciones' }));
+            showError(err.message || 'Error al cargar donaciones');
+        }
+    }
+
+    async function deleteDonation(id) {
+        if (!window.confirm('¿Estás seguro de que deseas eliminar esta donación?')) return;
+        try {
+            await api.donations.delete(id);
+            showSuccess('Donación eliminada exitosamente');
+            await loadDonaciones(true);
+            loadDashboard();
+        } catch (err) {
+            showError(err.message || 'Error al eliminar donación');
+        }
+    }
+
     // ---- Users (canonical REST /api/v1/usuarios) ----
 
     async function loadUsuarios() {
@@ -489,6 +547,7 @@ export function initAdminPage(container = createAppContainer()) {
             else if (action === 'delete-vendor') { state.vendedorIdToDelete = id; deleteVendedorModal?.classList.remove('hidden'); }
             else if (action === 'edit-user') openEditUserModal(id);
             else if (action === 'delete-user') deleteUser(id);
+            else if (action === 'delete-donation') deleteDonation(id);
         });
 
         // Combo toggles

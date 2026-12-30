@@ -51,3 +51,10 @@ type DataService interface {
 	UpdateEventConfig(ctx context.Context, req *domain.UpdateEventConfigRequest) (domain.EventConfig, error)
 	ClearDatabase(ctx context.Context) error
 }
+
+// DonationService defines business operations for monetary donations.
+type DonationService interface {
+	CreateDonation(ctx context.Context, req *domain.CreateDonationRequest) (int, error)
+	ListDonations(ctx context.Context, limit, offset int) ([]domain.Donacion, error)
+	DeleteDonation(ctx context.Context, id int) error
+}

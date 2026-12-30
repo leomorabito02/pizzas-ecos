@@ -145,6 +145,16 @@ type UpdateEventConfigRequest struct {
 	LugarRetiro  string `json:"lugar_retiro"`
 }
 
+// ---- Donation DTOs ----
+
+// CreateDonationRequest represents payload to register a donation (no vendor or products).
+type CreateDonationRequest struct {
+	Nombre        string      `json:"nombre,omitempty"`
+	Telefono      FlexibleInt `json:"telefono,omitempty"`
+	Monto         float64     `json:"monto"`
+	PaymentMethod string      `json:"payment_method"`
+}
+
 // ---- Auth & User DTOs ----
 
 // LoginRequest represents credentials for authentication.

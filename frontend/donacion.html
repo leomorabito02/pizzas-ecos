@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Nueva Donación - Pizzas ECOS</title>
+    <link rel="icon" type="image/jpeg" href="images/ecosLogo.jpeg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/skeleton.css">
+    <link rel="stylesheet" href="css/vendor-ui.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Nueva Donación</h1>
+            <img src="images/ecosLogo.jpeg" alt="Logo Pizzas ECOS" class="header-logo">
+            <p class="subtitle">Aporte solidario sin entrega de productos</p>
+        </div>
+
+        <form id="donacionForm" class="form">
+            <!-- Sección 1: Monto y Método de Pago -->
+            <fieldset class="form-section">
+                <legend><span class="material-symbols-outlined">volunteer_activism</span> Datos de la Donación</legend>
+
+                <div class="form-group">
+                    <label for="montoDonacion">Monto ($):</label>
+                    <input
+                        type="number"
+                        id="montoDonacion"
+                        name="monto"
+                        placeholder="Ej: 5000"
+                        min="1"
+                        step="0.01"
+                        inputmode="decimal"
+                        required
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label>Método de Pago:</label>
+                    <input type="hidden" id="donacion_payment_method" name="payment_method">
+                    <div class="chips-container" id="chips-donacion-pago">
+                        <button type="button" class="chip-btn" data-value="efectivo">Efectivo</button>
+                        <button type="button" class="chip-btn" data-value="transferencia">Transferencia</button>
+                    </div>
+                </div>
+            </fieldset>
+
+            <!-- Sección 2: Datos del Donante (opcionales) -->
+            <fieldset class="form-section">
+                <legend><span class="material-symbols-outlined">person</span> Datos del Donante (Opcional)</legend>
+
+                <div class="form-group">
+                    <label for="nombreDonante">Nombre (opcional):</label>
+                    <input
+                        type="text"
+                        id="nombreDonante"
+                        name="nombre"
+                        placeholder="Dejar vacío para donación anónima"
+                        maxlength="100"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="telefonoDonante">Teléfono (opcional):</label>
+                    <input
+                        type="number"
+                        id="telefonoDonante"
+                        name="telefono"
+                        placeholder="Si lo cargás, podrás enviar agradecimiento por WhatsApp"
+                        min="0"
+                        inputmode="numeric"
+                    >
+                </div>
+            </fieldset>
+
+            <!-- Barra Flotante de Submit -->
+            <div class="floating-submit-bar">
+                <div class="floating-total">
+                    <span>Donación:</span>
+                    <strong id="totalDonacion">$0.00</strong>
+                </div>
+                <button type="submit" class="btn-submit">
+                    <span class="btn-text">Guardar Donación</span>
+                    <span class="btn-spinner hidden"><span class="material-symbols-outlined spinner-icon">progress_activity</span></span>
+                </button>
+            </div>
+        </form>
+
+        <!-- Modal de Confirmación con WhatsApp (se muestra cuando se cargó teléfono) -->
+        <div id="modalDonacionConfirmacion" class="modal hidden">
+            <div class="modal-content modal-confirmacion">
+                <div class="modal-header">
+                    <h2><span class="material-symbols-outlined" style="vertical-align: middle; color: #4CAF50; margin-right: 8px;">check_circle</span>Donación Guardada</h2>
+                </div>
+                <div class="modal-body">
+                    <p>La donación ha sido registrada correctamente en el sistema.</p>
+                    <div class="wa-preview-box">
+                        <span class="wa-preview-label">Mensaje de agradecimiento:</span>
+                        <p id="waDonacionPreview" class="wa-preview-text"></p>
+                    </div>
+                    <small id="waDonacionPhoneHint" class="wa-phone-hint"></small>
+                </div>
+                <div class="modal-footer modal-confirmacion-actions">
+                    <a id="btnEnviarWhatsappDonacion" class="btn-whatsapp" href="#" target="_blank" rel="noopener noreferrer">
+                        <span class="material-symbols-outlined">chat</span>
+                        <span>Enviar agradecimiento por WhatsApp</span>
+                    </a>
+                    <button type="button" id="btnCerrarModalDonacion" class="btn-cerrar-modal">Continuar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <footer class="footer-main">
+        <div class="footer-content">
+            <div class="footer-section">
+                <div class="footer-section-title"><span class="material-symbols-outlined">person</span> Usuario</div>
+                <div class="footer-section-item">
+                    <span id="userStatusFooter" class="user-badge">sin registrar</span>
+                </div>
+            </div>
+            <div class="footer-section">
+                <div class="footer-section-title"><span class="material-symbols-outlined">info</span> Acerca de</div>
+                <div class="footer-section-item">Sistema de gestión de ventas de <strong>ECOS de Esperanza</strong></div>
+            </div>
+            <div class="footer-section">
+                <div class="footer-section-title"><span class="material-symbols-outlined">contact_support</span> Contacto</div>
+                <div class="footer-section-item"><a href="https://www.instagram.com/ecos.jovenesfybp/" target="_blank" rel="noopener noreferrer">ECOS</a></div>
+                <div class="footer-section-item"><a href="https://www.instagram.com/leomorabito2002/" target="_blank" rel="noopener noreferrer">Leo Morabito</a></div>
+            </div>
+        </div>
+        <div class="footer-divider"></div>
+        <div class="footer-bottom">
+            <div class="footer-credit">
+                Hecho por <strong>Leo Morabito</strong> |
+                <a href="https://github.com/leomorabito02" target="_blank" rel="noopener noreferrer" style="color: inherit;">GitHub</a>
+            </div>
+        </div>
+    </footer>
+
+    <script type="module" src="js/pages/donation-page.js"></script>
+
+    <!-- Bottom Navbar (5 accesos) -->
+    <nav class="bottom-navbar">
+        <a href="index.html" class="nav-btn">
+            <span class="material-symbols-outlined">add_circle</span>
+            <span>Nueva Venta</span>
+        </a>
+        <a href="donacion.html" class="nav-btn active">
+            <span class="material-symbols-outlined">volunteer_activism</span>
+            <span>Nueva Donación</span>
+        </a>
+        <a href="mis-ventas.html" class="nav-btn">
+            <span class="material-symbols-outlined">person_pin</span>
+            <span>Mis Ventas</span>
+        </a>
+        <a href="estadisticas.html" class="nav-btn">
+            <span class="material-symbols-outlined">bar_chart</span>
+            <span>General</span>
+        </a>
+        <a href="login.html" class="nav-btn">
+            <span class="material-symbols-outlined">admin_panel_settings</span>
+            <span>Admin</span>
+        </a>
+    </nav>
+</body>
+</html>

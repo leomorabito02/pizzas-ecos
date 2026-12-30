@@ -1,0 +1,119 @@
+import { createAppContainer } from '../core/container.js';
+import { formatCurrency, preventActiveNavReload } from '../core/dom.js';
+import { validateDonationInput } from '../core/validators.js';
+import { buildDonationWhatsAppMessage, buildWhatsAppURL, normalizeWhatsAppPhone } from '../core/whatsapp.js';
+import { setButtonLoading, showToast } from '../ui/feedback.js';
+
+export function initDonationPage(container = createAppContainer()) {
+    const { api, auth } = container;
+
+    const form = document.getElementById('donacionForm');
+    const montoInput = document.getElementById('montoDonacion');
+    const paymentInput = document.getElementById('donacion_payment_method');
+    const chipsContainer = document.getElementById('chips-donacion-pago');
+    const nombreInput = document.getElementById('nombreDonante');
+    const telefonoInput = document.getElementById('telefonoDonante');
+    const totalEl = document.getElementById('totalDonacion');
+    const submitBtn = document.querySelector('.btn-submit');
+    const footerBadge = document.getElementById('userStatusFooter');
+
+    const modal = document.getElementById('modalDonacionConfirmacion');
+    const waPreview = document.getElementById('waDonacionPreview');
+    const waPhoneHint = document.getElementById('waDonacionPhoneHint');
+    const btnWhatsapp = document.getElementById('btnEnviarWhatsappDonacion');
+    const btnCloseModal = document.getElementById('btnCerrarModalDonacion');
+
+    let isSubmitting = false;
+
+    function updateDisplayedTotal() {
+        const val = parseFloat(montoInput?.value) || 0;
+        if (totalEl) {
+            totalEl.textContent = formatCurrency(val > 0 ? val : 0);
+        }
+    }
+
+    function closeModal() {
+        modal?.classList.add('hidden');
+    }
+
+    function openWhatsAppModal({ nombre, monto, paymentMethod, telefono }) {
+        if (!modal) return;
+        const message = buildDonationWhatsAppMessage({ nombre, monto, paymentMethod });
+        const url = buildWhatsAppURL({ phone: telefono, message });
+        const normalized = normalizeWhatsAppPhone(telefono);
+
+        if (waPreview) waPreview.textContent = message;
+        if (btnWhatsapp) btnWhatsapp.setAttribute('href', url);
+        if (waPhoneHint) waPhoneHint.textContent = `Se abrirá WhatsApp para +${normalized}.`;
+        modal.classList.remove('hidden');
+    }
+
+    montoInput?.addEventListener('input', updateDisplayedTotal);
+
+    chipsContainer?.addEventListener('click', (e) => {
+        const btn = e.target.closest('.chip-btn');
+        if (!btn) return;
+        chipsContainer.querySelectorAll('.chip-btn').forEach((b) => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        if (paymentInput) paymentInput.value = btn.dataset.value || '';
+    });
+
+    btnCloseModal?.addEventListener('click', closeModal);
+    modal?.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+    });
+
+    form?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (isSubmitting) return;
+
+        const monto = parseFloat(montoInput?.value);
+        const paymentMethod = (paymentInput?.value || '').trim();
+        const nombre = (nombreInput?.value || '').trim();
+        const rawPhone = (telefonoInput?.value || '').replace(/\D/g, '');
+        const telefono = rawPhone ? parseInt(rawPhone, 10) || 0 : 0;
+
+        const validationErr = validateDonationInput({ monto, paymentMethod, nombre, telefono });
+        if (validationErr) {
+            showToast(validationErr, 'warning');
+            return;
+        }
+
+        const payload = {
+            monto,
+            payment_method: paymentMethod,
+            ...(nombre ? { nombre } : {}),
+            ...(telefono > 0 ? { telefono } : {})
+        };
+
+        isSubmitting = true;
+        setButtonLoading(submitBtn, true);
+
+        try {
+            await api.donations.create(payload);
+            showToast('Donación registrada exitosamente', 'success');
+
+            if (telefono > 0) {
+                openWhatsAppModal({ nombre, monto, paymentMethod, telefono });
+            }
+
+            form.reset();
+            if (paymentInput) paymentInput.value = '';
+            chipsContainer?.querySelectorAll('.chip-btn').forEach((b) => b.classList.remove('selected'));
+            updateDisplayedTotal();
+        } catch (err) {
+            showToast(err.message || 'Error al guardar la donación', 'error');
+        } finally {
+            isSubmitting = false;
+            setButtonLoading(submitBtn, false);
+        }
+    });
+
+    updateDisplayedTotal();
+    preventActiveNavReload();
+    auth.syncFooterStatus(footerBadge);
+}
+
+if (typeof document !== 'undefined' && !window.__ECOS_TEST__) {
+    document.addEventListener('DOMContentLoaded', () => initDonationPage());
+}

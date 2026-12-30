@@ -17,6 +17,7 @@ type Dependencies struct {
 	UserCtrl       *controller.UserController
 	AuthCtrl       *controller.AuthController
 	DataCtrl       *controller.DataController
+	DonationCtrl   *controller.DonationController
 	JWTManager     *security.JWTManager
 	GlobalLimiter  *middleware.RateLimiter
 	LoginLimiter   *middleware.RateLimiter
@@ -62,6 +63,13 @@ func New(deps Dependencies) http.Handler {
 	mux.HandleFunc("GET /api/v1/ventas/estadisticas", deps.SaleCtrl.GetStatistics)
 	mux.HandleFunc("GET /api/v1/ventas/todas", deps.SaleCtrl.ListAll)
 	mux.HandleFunc("GET /api/v1/ventas/vendedor", deps.SaleCtrl.GetByVendor)
+
+	// Donations (public create/list, admin-only delete)
+	if deps.DonationCtrl != nil {
+		mux.HandleFunc("POST /api/v1/donaciones", deps.DonationCtrl.Create)
+		mux.HandleFunc("GET /api/v1/donaciones", deps.DonationCtrl.List)
+		mux.Handle("DELETE /api/v1/donaciones/{id}", adminOnly(deps.DonationCtrl.Delete))
+	}
 
 	// Admin-only Products
 	mux.Handle("POST /api/v1/productos", adminOnly(deps.ProductCtrl.Create))

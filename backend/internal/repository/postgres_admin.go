@@ -3,7 +3,10 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
+
+	"github.com/lib/pq"
 )
 
 // PostgresAdminRepository implements AdminRepository backed by PostgreSQL.
@@ -32,6 +35,14 @@ func (r *PostgresAdminRepository) ClearOperationalData(ctx context.Context) erro
 	}
 	for _, stmt := range statements {
 		if _, err := ex.ExecContext(qCtx, stmt); err != nil {
+			return err
+		}
+	}
+
+	// Also clear donations if the table has been created
+	if _, err := ex.ExecContext(qCtx, "DELETE FROM donaciones"); err != nil {
+		var pqErr *pq.Error
+		if !(errors.As(err, &pqErr) && string(pqErr.Code) == pgUndefinedTableCode) {
 			return err
 		}
 	}

@@ -3,7 +3,7 @@ import { createConfig } from '../core/config.js';
 import { StorageService } from '../core/storage.js';
 import { HttpClient } from '../core/http-client.js';
 import { AuthService } from '../core/auth-service.js';
-import { AuthApi, SalesApi } from '../api/endpoints.js';
+import { AuthApi, DonationsApi, SalesApi } from '../api/endpoints.js';
 
 function createMemoryStorage() {
     const map = new Map();
@@ -104,5 +104,24 @@ describe('HttpClient & AuthService', () => {
         // Assert
         expect(user).toBeNull();
         expect(navigate).toHaveBeenCalledWith('login.html');
+    });
+
+    test('DonationsApi.create posts to /api/v1/donaciones and invalidates stats cache', async () => {
+        // Arrange
+        const fetchMock = jest.fn().mockResolvedValue(mockJsonResponse({ status: 201, data: { id: 7 } }, 201));
+        const storage = new StorageService({ local: createMemoryStorage(), session: createMemoryStorage() });
+        storage.setCache('stats:10:1', { cached: true }, 60000);
+        const client = new HttpClient({ config: createConfig(), storage, fetchImpl: fetchMock });
+        const donationsApi = new DonationsApi(client, createConfig());
+
+        // Act
+        await donationsApi.create({ monto: 1500, payment_method: 'efectivo' });
+
+        // Assert
+        expect(fetchMock).toHaveBeenCalledWith(
+            '/api/v1/donaciones',
+            expect.objectContaining({ method: 'POST' })
+        );
+        expect(storage.getCache('stats:10:1')).toBeNull();
     });
 });

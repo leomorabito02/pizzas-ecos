@@ -402,6 +402,36 @@ func SanitizeAndValidateEventConfig(req *domain.UpdateEventConfigRequest) *Resul
 	return res
 }
 
+const MaxDonationAmount = 10000000.0
+
+// SanitizeAndValidateCreateDonation normalizes and validates a donation creation payload.
+func SanitizeAndValidateCreateDonation(req *domain.CreateDonationRequest) *Result {
+	res := &Result{}
+	if req == nil {
+		res.Add("request", "solicitud requerida")
+		return res
+	}
+
+	req.Nombre = sanitizer.Text(req.Nombre)
+	req.PaymentMethod = sanitizer.Enum(req.PaymentMethod)
+
+	if len([]rune(req.Nombre)) > 100 {
+		res.Add("nombre", "nombre del donante demasiado largo (máximo 100 caracteres)")
+	}
+
+	validatePhone(int(req.Telefono), "telefono", res)
+
+	if req.Monto <= 0 || req.Monto > MaxDonationAmount {
+		res.Add("monto", fmt.Sprintf("monto debe estar entre 0.01 y %.0f", MaxDonationAmount))
+	}
+
+	if !allowedPaymentMethods[req.PaymentMethod] {
+		res.Add("payment_method", "método de pago inválido")
+	}
+
+	return res
+}
+
 // ClampPagination bounds limit and page into safe ranges to prevent excessive query scans.
 func ClampPagination(limit, page int) (int, int) {
 	if limit <= 0 {

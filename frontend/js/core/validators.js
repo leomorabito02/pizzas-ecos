@@ -61,3 +61,19 @@ export function validateUserInput({ username, password, requirePassword = true }
     }
     return null;
 }
+
+export function validateDonationInput({ monto, paymentMethod, nombre = '', telefono = 0 }) {
+    if (!Number.isFinite(monto) || monto <= 0 || monto > 10_000_000) {
+        return 'Ingresá un monto válido mayor a 0.';
+    }
+    if (paymentMethod !== 'efectivo' && paymentMethod !== 'transferencia') {
+        return 'Seleccioná un método de pago.';
+    }
+    if (String(nombre || '').trim().length > 100) {
+        return 'El nombre no puede superar los 100 caracteres.';
+    }
+    if (telefono && telefono !== 0 && (telefono < 10 || telefono > 999999999999999)) {
+        return 'El teléfono debe tener entre 2 y 15 dígitos.';
+    }
+    return null;
+}

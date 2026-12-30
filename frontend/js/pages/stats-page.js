@@ -29,13 +29,19 @@ export function initStatsPage(container = createAppContainer()) {
         currentPage: 1,
         currentLimit: storage.getPreference(PREF_PAGE_LIMIT, 10) || 10,
         filtersInitialized: false,
-        salesAbortController: null
+        salesAbortController: null,
+        donations: [],
+        donationsPage: 1,
+        donationsLimit: 20,
+        donationsLoaded: false,
+        donationsAbortController: null
     };
 
     const productosCounters = document.getElementById('productosCounters');
     const desgloseCounters = document.getElementById('productosDesglosadosCounters');
     const vendedoresDetail = document.getElementById('vendedoresDetail');
     const ventasTbody = document.getElementById('ventasTableBody');
+    const donacionesTbody = document.getElementById('donacionesTableBody');
     const filtroVendedor = document.getElementById('filtroVendedor');
     const filtroEntrega = document.getElementById('filtroEntrega');
     const filtroPago = document.getElementById('filtroPago');
@@ -105,6 +111,9 @@ export function initStatsPage(container = createAppContainer()) {
         setText('pendienteCobro', `$${(r.pendiente_cobro || 0).toFixed(2)}`);
         setText('efectivoCobrado', `$${(r.efectivo_cobrado || 0).toFixed(2)}`);
         setText('transferenciaCobrada', `$${(r.transferencia_cobrada || 0).toFixed(2)}`);
+        const donCount = Math.round(r.donaciones_cantidad || 0);
+        setText('totalDonacionesMonto', `$${(r.donaciones_total || 0).toFixed(2)}`);
+        setText('totalDonacionesCount', `${donCount} ${donCount === 1 ? 'donación' : 'donaciones'}`);
         setText('totalCobrado', `$${(r.total_cobrado || 0).toFixed(2)}`);
         setText('ventasSinPagar', Math.round(r.ventas_sin_pagar || 0));
         setText('ventasPagadas', Math.round(r.ventas_pagadas || 0));
@@ -475,7 +484,83 @@ export function initStatsPage(container = createAppContainer()) {
         }
     }
 
-    // Internal sub-tab switching (Resumen | Vendedores | Todas las Ventas)
+    function renderDonaciones() {
+        if (!donacionesTbody) return;
+        clearChildren(donacionesTbody);
+
+        if (!state.donations || state.donations.length === 0) {
+            donacionesTbody.appendChild(
+                el('tr', {}, [
+                    el('td', { colspan: 6, style: { textAlign: 'center', padding: '20px', color: '#999' }, text: 'No se registraron donaciones aún' })
+                ])
+            );
+            return;
+        }
+
+        const frag = document.createDocumentFragment();
+        state.donations.forEach((d) => {
+            const pagoIcon = d.payment_method === 'efectivo'
+                ? icon('payments', null, 'Efectivo')
+                : icon('account_balance', null, 'Transferencia');
+            const fecha = d.created_at ? new Date(d.created_at).toLocaleDateString() : '-';
+
+            frag.appendChild(
+                el('tr', {}, [
+                    el('td', { text: `#${d.id}` }),
+                    el('td', { text: d.nombre || 'Anónimo' }),
+                    el('td', { text: d.telefono ? String(d.telefono) : '-' }),
+                    el('td', {}, [el('strong', { text: `$${parseArgentinoFloat(d.monto).toFixed(2)}` })]),
+                    el('td', {}, [pagoIcon]),
+                    el('td', { text: fecha })
+                ])
+            );
+        });
+        donacionesTbody.appendChild(frag);
+    }
+
+    function updateDonationsPaginationUI() {
+        setText('currentDonationsPageDisplay', `Página ${state.donationsPage}`);
+        const prev = document.getElementById('btnPrevDonationsPage');
+        const next = document.getElementById('btnNextDonationsPage');
+        if (prev) {
+            prev.disabled = state.donationsPage <= 1;
+            prev.classList.toggle('disabled', state.donationsPage <= 1);
+        }
+        if (next) {
+            const hasLess = (state.donations || []).length < state.donationsLimit;
+            next.disabled = hasLess;
+            next.classList.toggle('disabled', hasLess);
+        }
+    }
+
+    async function loadDonaciones({ bypassCache = false } = {}) {
+        if (!donacionesTbody) return;
+        if (state.donationsAbortController) {
+            state.donationsAbortController.abort();
+        }
+        state.donationsAbortController = new AbortController();
+        const { signal } = state.donationsAbortController;
+
+        renderTableRowsSkeletons(donacionesTbody, 5, 6);
+        try {
+            const resp = await api.donations.list({
+                limit: state.donationsLimit,
+                page: state.donationsPage,
+                bypassCache,
+                signal
+            });
+            const list = Array.isArray(resp) ? resp : (resp?.data || []);
+            state.donations = Array.isArray(list) ? list : [];
+            state.donationsLoaded = true;
+            renderDonaciones();
+            updateDonationsPaginationUI();
+        } catch (err) {
+            if (err.name === 'AbortError') return;
+            showToast(`Error al cargar donaciones: ${err.message}`, 'error');
+        }
+    }
+
+    // Internal sub-tab switching (Resumen | Vendedores | Todas las Ventas | Donaciones)
     function activateSubtab(tab) {
         if (!tab) return;
         const tabEl = document.getElementById(`tab-${tab}`);
@@ -485,7 +570,25 @@ export function initStatsPage(container = createAppContainer()) {
         document.querySelectorAll('.general-subtab-btn').forEach((b) => {
             b.classList.toggle('active', b.dataset.subtab === tab);
         });
+        if (tab === 'donaciones' && !state.donationsLoaded) {
+            loadDonaciones();
+        }
     }
+
+    document.getElementById('btnPrevDonationsPage')?.addEventListener('click', () => {
+        if (state.donationsPage > 1) {
+            state.donationsPage--;
+            updateDonationsPaginationUI();
+            loadDonaciones();
+        }
+    });
+    document.getElementById('btnNextDonationsPage')?.addEventListener('click', () => {
+        if ((state.donations || []).length === state.donationsLimit) {
+            state.donationsPage++;
+            updateDonationsPaginationUI();
+            loadDonaciones();
+        }
+    });
 
     const initialTab = new URLSearchParams(window.location.search).get('tab') || 'resumen';
     activateSubtab(initialTab);

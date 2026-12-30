@@ -1,0 +1,77 @@
+package controller
+
+import (
+	"net/http"
+
+	"pizzas-ecos/internal/domain"
+	"pizzas-ecos/internal/logger"
+	"pizzas-ecos/internal/service"
+	"pizzas-ecos/internal/validator"
+)
+
+// DonationController handles HTTP requests for monetary donations.
+type DonationController struct {
+	donationService service.DonationService
+}
+
+// NewDonationController constructs a DonationController.
+func NewDonationController(donationService service.DonationService) *DonationController {
+	return &DonationController{donationService: donationService}
+}
+
+// Create handles POST /api/v1/donaciones.
+func (c *DonationController) Create(w http.ResponseWriter, r *http.Request) {
+	var req domain.CreateDonationRequest
+	if !decodeJSONStrict(w, r, &req) {
+		return
+	}
+
+	if res := validator.SanitizeAndValidateCreateDonation(&req); !res.IsValid() {
+		logger.Warn("CreateDonation validation failed", map[string]interface{}{"errors": res.Message()})
+		domain.WriteError(w, domain.APIErrBadRequest, res.Message())
+		return
+	}
+
+	id, err := c.donationService.CreateDonation(r.Context(), &req)
+	if err != nil {
+		logger.Error("CreateDonation failed", "DONATION_CREATE_ERROR", map[string]interface{}{"error": err.Error()})
+		writeServiceError(w, err, "Error al registrar donación")
+		return
+	}
+
+	logger.Info("Donation created", map[string]interface{}{"donacion_id": id, "monto": req.Monto})
+	domain.WriteSuccess(w, http.StatusCreated, map[string]interface{}{"id": id}, "Donación registrada")
+}
+
+// List handles GET /api/v1/donaciones.
+func (c *DonationController) List(w http.ResponseWriter, r *http.Request) {
+	limit, offset := parsePagination(r)
+	list, err := c.donationService.ListDonations(r.Context(), limit, offset)
+	if err != nil {
+		logger.Error("ListDonations failed", "DONATIONS_LIST_ERROR", map[string]interface{}{"error": err.Error()})
+		writeServiceError(w, err, "Error al obtener donaciones")
+		return
+	}
+	if list == nil {
+		list = []domain.Donacion{}
+	}
+	domain.WriteSuccess(w, http.StatusOK, list, "")
+}
+
+// Delete handles DELETE /api/v1/donaciones/{id} (admin-only).
+func (c *DonationController) Delete(w http.ResponseWriter, r *http.Request) {
+	id, ok := parsePathID(r, "id")
+	if !ok {
+		domain.WriteError(w, domain.APIErrBadRequest, "ID de donación inválido")
+		return
+	}
+
+	if err := c.donationService.DeleteDonation(r.Context(), id); err != nil {
+		logger.Warn("DeleteDonation failed", map[string]interface{}{"donacion_id": id, "error": err.Error()})
+		writeServiceError(w, err, "Error al eliminar donación")
+		return
+	}
+
+	logger.Info("Donation deleted", map[string]interface{}{"donacion_id": id})
+	domain.WriteSuccess(w, http.StatusOK, map[string]interface{}{"id": id}, "Donación eliminada")
+}

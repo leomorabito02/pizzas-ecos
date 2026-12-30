@@ -1,9 +1,11 @@
 import {
+    buildDonationWhatsAppMessage,
     buildWhatsAppMessage,
     buildWhatsAppURL,
     formatDeliveryDate,
     normalizeWhatsAppPhone
 } from '../core/whatsapp.js';
+import { validateDonationInput } from '../core/validators.js';
 
 describe('WhatsApp Confirmation Helper', () => {
     test('formats ISO dates to DD/MM/YYYY and preserves custom text', () => {
@@ -83,5 +85,34 @@ describe('WhatsApp Confirmation Helper', () => {
             .toBe('https://api.whatsapp.com/send?phone=5491155554444&text=Hola');
         expect(buildWhatsAppURL({ phone: 0, message: 'Hola' }))
             .toBe('https://api.whatsapp.com/send?text=Hola');
+    });
+
+    test('builds donation thank-you WhatsApp message with or without donor name', () => {
+        // Arrange & Act
+        const named = buildDonationWhatsAppMessage({
+            nombre: 'Sofía',
+            monto: 3500,
+            paymentMethod: 'transferencia'
+        });
+        const anon = buildDonationWhatsAppMessage({
+            nombre: '',
+            monto: 1000,
+            paymentMethod: 'efectivo'
+        });
+
+        // Assert
+        expect(named).toContain('¡Hola *Sofía*!');
+        expect(named).toContain('*Método de pago:* Transferencia');
+        expect(named).toContain('*Donación recibida:*');
+        expect(anon).toContain('¡Hola!');
+        expect(anon).toContain('*Método de pago:* Efectivo');
+    });
+
+    test('validates donation inputs allowing optional name and phone', () => {
+        expect(validateDonationInput({ monto: 2000, paymentMethod: 'efectivo' })).toBeNull();
+        expect(validateDonationInput({ nombre: 'Ana', telefono: 1155554444, monto: 500, paymentMethod: 'transferencia' })).toBeNull();
+        expect(validateDonationInput({ monto: 0, paymentMethod: 'efectivo' })).toBeTruthy();
+        expect(validateDonationInput({ monto: 1000, paymentMethod: 'otro' })).toBeTruthy();
+        expect(validateDonationInput({ monto: 1000, paymentMethod: 'efectivo', telefono: 5 })).toBeTruthy();
     });
 });

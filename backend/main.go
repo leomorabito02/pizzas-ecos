@@ -66,14 +66,16 @@ func main() {
 	userRepo := repository.NewPostgresUserRepository(db, cryptoSvc, cfg.QueryTimeout)
 	adminRepo := repository.NewPostgresAdminRepository(db, cfg.QueryTimeout)
 	configRepo := repository.NewPostgresConfigRepository(db, cfg.QueryTimeout)
+	donationRepo := repository.NewPostgresDonationRepository(db, cryptoSvc, cfg.QueryTimeout)
 
 	// Services
-	saleSvc := service.NewSaleService(txManager, saleRepo, productRepo, vendorRepo, customerRepo)
+	saleSvc := service.NewSaleService(txManager, saleRepo, productRepo, vendorRepo, customerRepo, donationRepo)
 	productSvc := service.NewProductService(txManager, productRepo)
 	vendorSvc := service.NewVendorService(vendorRepo)
 	userSvc := service.NewUserService(userRepo)
 	authSvc := service.NewAuthService(userRepo, jwtManager)
 	dataSvc := service.NewDataService(txManager, vendorRepo, customerRepo, productRepo, adminRepo, configRepo)
+	donationSvc := service.NewDonationService(donationRepo)
 
 	// Rate limiters
 	globalLimiter := middleware.NewRateLimiter(globalRateLimit, globalRateWindow, globalBlockDuration, maxRateLimiterEntries)
@@ -90,6 +92,7 @@ func main() {
 		UserCtrl:       controller.NewUserController(userSvc),
 		AuthCtrl:       controller.NewAuthController(authSvc),
 		DataCtrl:       controller.NewDataController(dataSvc),
+		DonationCtrl:   controller.NewDonationController(donationSvc),
 		JWTManager:     jwtManager,
 		GlobalLimiter:  globalLimiter,
 		LoginLimiter:   loginLimiter,

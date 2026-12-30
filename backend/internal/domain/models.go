@@ -68,3 +68,22 @@ type EventConfig struct {
 	FechaEntrega string `json:"fecha_entrega"`
 	LugarRetiro  string `json:"lugar_retiro"`
 }
+
+// Donacion represents a monetary donation without products or vendor association.
+type Donacion struct {
+	ID            int       `json:"id"`
+	Nombre        string    `json:"nombre"`
+	Telefono      *int      `json:"telefono"`
+	Monto         float64   `json:"monto"`
+	PaymentMethod string    `json:"payment_method"`
+	Estado        string    `json:"estado"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+// DonationSummary aggregates monetary totals and counts for donations.
+type DonationSummary struct {
+	Count         int     `json:"donaciones_cantidad"`
+	Efectivo      float64 `json:"donaciones_efectivo"`
+	Transferencia float64 `json:"donaciones_transferencia"`
+	Total         float64 `json:"donaciones_total"`
+}

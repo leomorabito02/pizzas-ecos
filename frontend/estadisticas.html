@@ -49,6 +49,10 @@
                 <span class="material-symbols-outlined">list_alt</span>
                 <span>Todas las Ventas</span>
             </button>
+            <button type="button" class="general-subtab-btn" data-subtab="donaciones" role="tab">
+                <span class="material-symbols-outlined">volunteer_activism</span>
+                <span>Donaciones</span>
+            </button>
         </div>
 
         <!-- TAB 1: RESUMEN GENERAL -->
@@ -100,6 +104,11 @@
                     <div class="stat-card">
                         <div class="stat-label" style="display: flex; align-items: center; gap: 4px; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 18px;">account_balance</span> Monto Cobrado por Transferencia</div>
                         <div class="stat-value" id="transferenciaCobrada">$0.00</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label" style="display: flex; align-items: center; gap: 4px; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 18px;">volunteer_activism</span> Donaciones Recaudadas</div>
+                        <div class="stat-value" id="totalDonacionesMonto">$0.00</div>
+                        <small id="totalDonacionesCount" style="color: #666; font-size: 12px;">0 donaciones</small>
                     </div>
                     <div class="stat-card highlight">
                         <div class="stat-label" style="display: flex; align-items: center; gap: 4px; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 18px;">monetization_on</span> Monto Total Cobrado</div>
@@ -229,6 +238,30 @@
             </div>
         </div>
 
+        <!-- TAB 4: DONACIONES -->
+        <div id="tab-donaciones" class="tab-content">
+            <div class="tabla-container tabla-grande">
+                <table class="tabla-ventas tabla-responsive">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Donante</th>
+                            <th>Teléfono</th>
+                            <th>Monto $</th>
+                            <th>Pago</th>
+                            <th>Fecha</th>
+                        </tr>
+                    </thead>
+                    <tbody id="donacionesTableBody"></tbody>
+                </table>
+            </div>
+            <div class="pagination-controls" style="display: flex; justify-content: center; align-items: center; gap: 15px; margin-top: 20px;">
+                <button id="btnPrevDonationsPage" class="btn-volver" style="padding: 8px 15px;">&laquo; Anterior</button>
+                <span id="currentDonationsPageDisplay" style="font-weight: bold; color: #333;">Página 1</span>
+                <button id="btnNextDonationsPage" class="btn-volver" style="padding: 8px 15px;">Siguiente &raquo;</button>
+            </div>
+        </div>
+
         <div id="mensaje" class="mensaje hidden"></div>
     </div>
 
@@ -281,6 +314,10 @@
         <a href="index.html" class="nav-btn">
             <span class="material-symbols-outlined">add_circle</span>
             <span>Nueva Venta</span>
+        </a>
+        <a href="donacion.html" class="nav-btn">
+            <span class="material-symbols-outlined">volunteer_activism</span>
+            <span>Nueva Donación</span>
         </a>
         <a href="mis-ventas.html" class="nav-btn">
             <span class="material-symbols-outlined">person_pin</span>

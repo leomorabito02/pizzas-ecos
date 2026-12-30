@@ -76,6 +76,16 @@ func (noopDataSvc) UpdateEventConfig(ctx context.Context, req *domain.UpdateEven
 }
 func (noopDataSvc) ClearDatabase(ctx context.Context) error { return nil }
 
+type noopDonationSvc struct{}
+
+func (noopDonationSvc) CreateDonation(ctx context.Context, req *domain.CreateDonationRequest) (int, error) {
+	return 1, nil
+}
+func (noopDonationSvc) ListDonations(ctx context.Context, limit, offset int) ([]domain.Donacion, error) {
+	return []domain.Donacion{}, nil
+}
+func (noopDonationSvc) DeleteDonation(ctx context.Context, id int) error { return nil }
+
 func TestRouter_AdminRoutesRequireAuthAndRole(t *testing.T) {
 	// Arrange
 	jwtMgr, _ := security.NewJWTManager([]byte("super-strong-test-secret-key-32bytes"), "pizzas-ecos", time.Hour)
@@ -88,6 +98,7 @@ func TestRouter_AdminRoutesRequireAuthAndRole(t *testing.T) {
 		UserCtrl:       controller.NewUserController(noopUserSvc{}),
 		AuthCtrl:       controller.NewAuthController(noopAuthSvc{}),
 		DataCtrl:       controller.NewDataController(noopDataSvc{}),
+		DonationCtrl:   controller.NewDonationController(noopDonationSvc{}),
 		JWTManager:     jwtMgr,
 		AllowedOrigins: []string{"https://ecos-ventas-pizzas.netlify.app"},
 		MaxBodyBytes:   1 << 20,
@@ -105,6 +116,7 @@ func TestRouter_AdminRoutesRequireAuthAndRole(t *testing.T) {
 		{http.MethodPut, "/api/v1/usuarios/3"},
 		{http.MethodDelete, "/api/v1/usuarios/3"},
 		{http.MethodPut, "/api/v1/config"},
+		{http.MethodDelete, "/api/v1/donaciones/1"},
 		{http.MethodPost, "/api/v1/limpiar-base-datos"},
 	}
 

@@ -15,6 +15,7 @@ type saleService struct {
 	productRepo  repository.ProductRepository
 	vendorRepo   repository.VendorRepository
 	customerRepo repository.CustomerRepository
+	donationRepo repository.DonationRepository
 }
 
 // NewSaleService constructs a SaleService with injected repositories and transaction manager.
@@ -24,6 +25,7 @@ func NewSaleService(
 	productRepo repository.ProductRepository,
 	vendorRepo repository.VendorRepository,
 	customerRepo repository.CustomerRepository,
+	donationRepo repository.DonationRepository,
 ) SaleService {
 	return &saleService{
 		txManager:    txManager,
@@ -31,6 +33,7 @@ func NewSaleService(
 		productRepo:  productRepo,
 		vendorRepo:   vendorRepo,
 		customerRepo: customerRepo,
+		donationRepo: donationRepo,
 	}
 }
 
@@ -196,6 +199,28 @@ func (s *saleService) GetStatistics(ctx context.Context, limit, offset int) (map
 	resumen, err := s.saleRepo.GetSummary(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("getting summary: %w", err)
+	}
+
+	if s.donationRepo != nil {
+		donSummary, err := s.donationRepo.GetSummary(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("getting donations summary: %w", err)
+		}
+		resumen["donaciones_cantidad"] = donSummary.Count
+		resumen["donaciones_efectivo"] = donSummary.Efectivo
+		resumen["donaciones_transferencia"] = donSummary.Transferencia
+		resumen["donaciones_total"] = donSummary.Total
+
+		// Donations count toward total collected revenue without skewing product/vendor counts.
+		if ef, ok := resumen["efectivo_cobrado"].(float64); ok {
+			resumen["efectivo_cobrado"] = ef + donSummary.Efectivo
+		}
+		if tr, ok := resumen["transferencia_cobrada"].(float64); ok {
+			resumen["transferencia_cobrada"] = tr + donSummary.Transferencia
+		}
+		if tot, ok := resumen["total_cobrado"].(float64); ok {
+			resumen["total_cobrado"] = tot + donSummary.Total
+		}
 	}
 
 	vendedores, err := s.saleRepo.GetVendorsWithStats(ctx)

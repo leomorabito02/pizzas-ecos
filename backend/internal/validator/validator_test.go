@@ -113,3 +113,56 @@ func TestSanitizeAndValidateEventConfig(t *testing.T) {
 		t.Errorf("unexpected sanitized config: %+v", req)
 	}
 }
+
+func TestSanitizeAndValidateCreateDonation(t *testing.T) {
+	// Arrange: anonymous valid donation
+	anon := &domain.CreateDonationRequest{
+		Monto:         2500.50,
+		PaymentMethod: " TRANSFERENCIA ",
+	}
+
+	// Act
+	resAnon := SanitizeAndValidateCreateDonation(anon)
+
+	// Assert
+	if !resAnon.IsValid() {
+		t.Fatalf("expected valid anonymous donation, got: %s", resAnon.Message())
+	}
+	if anon.PaymentMethod != "transferencia" {
+		t.Errorf("PaymentMethod = %q, want transferencia", anon.PaymentMethod)
+	}
+
+	// Arrange: named donation with HTML tags and phone
+	named := &domain.CreateDonationRequest{
+		Nombre:        "  <b>Laura Gómez</b> ",
+		Telefono:      domain.FlexibleInt(1155554444),
+		Monto:         5000,
+		PaymentMethod: "efectivo",
+	}
+
+	// Act
+	resNamed := SanitizeAndValidateCreateDonation(named)
+
+	// Assert
+	if !resNamed.IsValid() {
+		t.Fatalf("expected valid named donation, got: %s", resNamed.Message())
+	}
+	if named.Nombre != "Laura Gómez" {
+		t.Errorf("Nombre = %q, want Laura Gómez", named.Nombre)
+	}
+
+	// Arrange: invalid donation (amount <= 0, invalid payment method, bad phone)
+	invalid := &domain.CreateDonationRequest{
+		Telefono:      domain.FlexibleInt(5),
+		Monto:         0,
+		PaymentMethod: "crypto",
+	}
+
+	// Act
+	resInvalid := SanitizeAndValidateCreateDonation(invalid)
+
+	// Assert
+	if resInvalid.IsValid() || len(resInvalid.Errors) < 3 {
+		t.Errorf("expected >=3 validation errors, got %d (%s)", len(resInvalid.Errors), resInvalid.Message())
+	}
+}
