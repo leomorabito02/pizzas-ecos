@@ -128,6 +128,51 @@ func (c *SaleController) ListAll(w http.ResponseWriter, r *http.Request) {
 	domain.WriteSuccess(w, http.StatusOK, ventas, "")
 }
 
+// ListDeliveries handles GET /api/v1/ventas/entregas?q=&estado=&tipo_entrega=.
+func (c *SaleController) ListDeliveries(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	search := sanitizer.Text(q.Get("q"))
+	estado := sanitizer.Enum(q.Get("estado"))
+	tipoEntrega := sanitizer.Enum(q.Get("tipo_entrega"))
+
+	resp, err := c.saleService.GetDeliveries(r.Context(), search, estado, tipoEntrega)
+	if err != nil {
+		logger.Error("ListDeliveries failed", "DELIVERIES_LIST_ERROR", map[string]interface{}{"error": err.Error()})
+		writeServiceError(w, err, "Error al obtener entregas")
+		return
+	}
+
+	domain.WriteSuccess(w, http.StatusOK, resp, "")
+}
+
+// GetByID handles GET /api/v1/ventas/{id}?vendedor_id={id}.
+func (c *SaleController) GetByID(w http.ResponseWriter, r *http.Request) {
+	saleID, ok := parsePathID(r, "id")
+	if !ok {
+		domain.WriteError(w, domain.APIErrBadRequest, "ID de venta inválido")
+		return
+	}
+
+	vendedorID := 0
+	if raw := r.URL.Query().Get("vendedor_id"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed <= 0 {
+			domain.WriteError(w, domain.APIErrBadRequest, "vendedor_id inválido")
+			return
+		}
+		vendedorID = parsed
+	}
+
+	venta, err := c.saleService.GetSaleByID(r.Context(), saleID, vendedorID)
+	if err != nil {
+		logger.Warn("GetSaleByID failed", map[string]interface{}{"venta_id": saleID, "error": err.Error()})
+		writeServiceError(w, err, "Error al obtener la venta")
+		return
+	}
+
+	domain.WriteSuccess(w, http.StatusOK, venta, "")
+}
+
 // GetByVendor handles GET /api/v1/ventas/vendedor?vendedor_id={id}&limit=10&page=1.
 func (c *SaleController) GetByVendor(w http.ResponseWriter, r *http.Request) {
 	vendedorID, err := strconv.Atoi(r.URL.Query().Get("vendedor_id"))

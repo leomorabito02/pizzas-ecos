@@ -227,6 +227,78 @@ func (r *PostgresSaleRepository) GetAllSales(ctx context.Context, includeCancell
 	return result, nil
 }
 
+// GetSaleByID fetches a single sale by primary key along with its decrypted customer info and line items.
+func (r *PostgresSaleRepository) GetSaleByID(ctx context.Context, ventaID int) (*domain.VentaStats, error) {
+	qCtx, cancel := withQueryTimeout(ctx, r.timeout)
+	defer cancel()
+
+	ex := execerFromContext(qCtx, r.db)
+	v := &domain.VentaStats{Items: []domain.ProductItem{}}
+	var encVendedor, encCliente string
+	var encTelefono sql.NullString
+
+	err := ex.QueryRowContext(qCtx, `
+		SELECT v.id, ve.nombre, COALESCE(c.nombre, ''), c.telefono, v.total,
+		       v.payment_method, v.estado, v.tipo_entrega, v.created_at
+		FROM ventas v
+		JOIN vendedores ve ON v.vendedor_id = ve.id
+		LEFT JOIN clientes c ON v.cliente_id = c.id
+		WHERE v.id = $1
+	`, ventaID).Scan(
+		&v.ID, &encVendedor, &encCliente, &encTelefono,
+		&v.Total, &v.PaymentMethod, &v.Estado, &v.TipoEntrega, &v.CreatedAt,
+	)
+	if err != nil {
+		return nil, mapNotFound(err)
+	}
+
+	vendedor, err := r.crypto.Decrypt(encVendedor)
+	if err != nil {
+		return nil, fmt.Errorf("decrypting vendor for sale %d: %w", v.ID, err)
+	}
+	v.Vendedor = vendedor
+
+	if decCliente, err := r.crypto.Decrypt(encCliente); err == nil {
+		v.Cliente = decCliente
+	} else {
+		v.Cliente = encCliente
+	}
+
+	if encTelefono.Valid && encTelefono.String != "" {
+		if decTel, err := r.crypto.Decrypt(encTelefono.String); err == nil {
+			var tel int
+			_, _ = fmt.Sscanf(decTel, "%d", &tel)
+			v.TelefonoCliente = &tel
+		}
+	}
+
+	itemRows, err := ex.QueryContext(qCtx, `
+		SELECT dv.id, dv.producto_id, dv.cantidad, p.tipo_pizza, p.precio
+		FROM detalle_ventas dv
+		JOIN productos p ON dv.producto_id = p.id
+		WHERE dv.venta_id = $1
+		ORDER BY dv.id
+	`, ventaID)
+	if err != nil {
+		return nil, err
+	}
+	defer itemRows.Close()
+
+	for itemRows.Next() {
+		var item domain.ProductItem
+		if err := itemRows.Scan(&item.DetalleID, &item.ProductID, &item.Cantidad, &item.Tipo, &item.Precio); err != nil {
+			return nil, err
+		}
+		item.Total = float64(item.Cantidad) * item.Precio
+		v.Items = append(v.Items, item)
+	}
+	if err := itemRows.Err(); err != nil {
+		return nil, err
+	}
+
+	return v, nil
+}
+
 func (r *PostgresSaleRepository) GetSummary(ctx context.Context) (map[string]interface{}, error) {
 	qCtx, cancel := withQueryTimeout(ctx, r.timeout)
 	defer cancel()

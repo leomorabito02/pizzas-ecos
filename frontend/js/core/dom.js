@@ -122,12 +122,99 @@ export function getCookie(name, cookieSource = document.cookie) {
     return null;
 }
 
+const MORE_NAV_ITEMS = [
+    { href: 'index.html', icon: 'add_circle', label: 'Nueva Venta' },
+    { href: 'donacion.html', icon: 'volunteer_activism', label: 'Nueva Donación' },
+    { href: 'mis-ventas.html', icon: 'person_pin', label: 'Mis Ventas' },
+    { href: 'estadisticas.html', icon: 'bar_chart', label: 'Ventas Generales' },
+    { href: 'entregas.html', icon: 'local_shipping', label: 'Entregas' },
+    { href: 'login.html', icon: 'admin_panel_settings', label: 'Admin' }
+];
+
+function getCurrentPageFile() {
+    if (typeof window === 'undefined' || !window.location) return 'index.html';
+    const seg = window.location.pathname.split('/').pop() || 'index.html';
+    return seg === '' ? 'index.html' : seg;
+}
+
+function initMoreNavDrawer() {
+    if (typeof document === 'undefined') return;
+    const moreBtn = document.querySelector('.nav-more-btn');
+    if (!moreBtn || moreBtn.dataset.moreBound === 'true') return;
+    moreBtn.dataset.moreBound = 'true';
+
+    let backdrop = document.getElementById('navMoreBackdrop');
+    if (!backdrop) {
+        const currentFile = getCurrentPageFile();
+        const isCurrentAdmin = currentFile === 'admin.html' || currentFile === 'login.html';
+
+        const grid = el('div', { className: 'nav-more-grid' }, MORE_NAV_ITEMS.map((item) => {
+            const isActive = item.href === currentFile || (item.href === 'login.html' && isCurrentAdmin);
+            return el('a', {
+                href: item.href,
+                className: `nav-more-item${isActive ? ' active' : ''}`
+            }, [
+                icon(item.icon),
+                el('span', { text: item.label })
+            ]);
+        }));
+
+        const closeBtn = el('button', {
+            type: 'button',
+            className: 'nav-more-close',
+            ariaLabel: 'Cerrar menú'
+        }, [icon('close')]);
+
+        const sheet = el('div', {
+            className: 'nav-more-sheet',
+            role: 'dialog',
+            ariaModal: 'true',
+            ariaLabel: 'Menú de navegación'
+        }, [
+            el('div', { className: 'nav-more-header' }, [
+                el('span', { className: 'nav-more-title', text: 'Menú' }),
+                closeBtn
+            ]),
+            grid
+        ]);
+
+        backdrop = el('div', { id: 'navMoreBackdrop', className: 'nav-more-backdrop hidden' }, [sheet]);
+        document.body.appendChild(backdrop);
+
+        const closeDrawer = () => {
+            backdrop.classList.add('hidden');
+            moreBtn.setAttribute('aria-expanded', 'false');
+            document.body.style.overflow = '';
+        };
+
+        closeBtn.addEventListener('click', closeDrawer);
+        backdrop.addEventListener('click', (e) => {
+            if (e.target === backdrop) closeDrawer();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !backdrop.classList.contains('hidden')) {
+                closeDrawer();
+            }
+        });
+    }
+
+    moreBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        const isHidden = backdrop.classList.contains('hidden');
+        backdrop.classList.toggle('hidden', !isHidden);
+        moreBtn.setAttribute('aria-expanded', String(isHidden));
+        document.body.style.overflow = isHidden ? 'hidden' : '';
+    });
+}
+
 export function preventActiveNavReload() {
     document.querySelectorAll('.nav-btn').forEach((btn) => {
+        if (btn.classList.contains('nav-more-btn')) return;
         btn.addEventListener('click', (e) => {
             if (btn.classList.contains('active') && !btn.dataset.tab) {
                 e.preventDefault();
             }
         });
     });
+    initMoreNavDrawer();
 }

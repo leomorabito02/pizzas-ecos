@@ -71,7 +71,9 @@ func New(deps Dependencies) http.Handler {
 	mux.Handle("PUT /api/v1/ventas/{id}", optionalAuthMW(http.HandlerFunc(deps.SaleCtrl.Update)))
 	mux.HandleFunc("GET /api/v1/ventas/estadisticas", deps.SaleCtrl.GetStatistics)
 	mux.HandleFunc("GET /api/v1/ventas/todas", deps.SaleCtrl.ListAll)
+	mux.HandleFunc("GET /api/v1/ventas/entregas", deps.SaleCtrl.ListDeliveries)
 	mux.HandleFunc("GET /api/v1/ventas/vendedor", deps.SaleCtrl.GetByVendor)
+	mux.HandleFunc("GET /api/v1/ventas/{id}", deps.SaleCtrl.GetByID)
 
 	// Donations (public create/list with optional auth audit; admin-only delete)
 	if deps.DonationCtrl != nil {

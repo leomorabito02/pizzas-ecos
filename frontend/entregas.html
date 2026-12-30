@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Entregas - Pizzas ECOS</title>
+    <link rel="icon" type="image/jpeg" href="images/ecosLogo.jpeg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/estadisticas.css">
+    <link rel="stylesheet" href="css/skeleton.css">
+    <link rel="stylesheet" href="css/vendor-ui.css">
+    <link rel="stylesheet" href="css/entregas.css">
+</head>
+<body>
+    <div class="container entregas-container">
+        <div class="header">
+            <h1>Entregas</h1>
+            <p class="subtitle">Búsqueda rápida por cliente o vendedor · Cobro y entrega en 1 toque</p>
+        </div>
+
+        <!-- Buscador rápido sticky -->
+        <div class="deliveries-toolbar">
+            <div class="delivery-search-box">
+                <span class="material-symbols-outlined delivery-search-icon">search</span>
+                <input
+                    type="search"
+                    id="deliverySearchInput"
+                    placeholder="Buscar por cliente, vendedor, teléfono o #ID..."
+                    autocomplete="off"
+                >
+                <button type="button" id="btnClearDeliverySearch" class="btn-clear-search hidden" aria-label="Limpiar búsqueda">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+
+            <!-- Filtros de estado (con contadores en vivo) -->
+            <div class="delivery-status-tabs" id="deliveryStatusTabs" role="tablist">
+                <button type="button" class="delivery-status-pill active" data-estado="pendientes">
+                    <span>Por entregar</span>
+                    <strong id="countPendientes">0</strong>
+                </button>
+                <button type="button" class="delivery-status-pill" data-estado="sin_pagar">
+                    <span>Sin pagar</span>
+                    <strong id="countSinPagar">0</strong>
+                </button>
+                <button type="button" class="delivery-status-pill" data-estado="pagada">
+                    <span>Pagadas</span>
+                    <strong id="countPagadas">0</strong>
+                </button>
+                <button type="button" class="delivery-status-pill" data-estado="entregada">
+                    <span>Entregadas</span>
+                    <strong id="countEntregadas">0</strong>
+                </button>
+                <button type="button" class="delivery-status-pill" data-estado="todas">
+                    <span>Todas</span>
+                    <strong id="countTodas">0</strong>
+                </button>
+            </div>
+
+            <!-- Filtro rápido de tipo de entrega + recargar -->
+            <div class="delivery-subtoolbar">
+                <div class="delivery-type-chips" id="deliveryTypeChips">
+                    <button type="button" class="delivery-type-chip active" data-tipo="">Todas</button>
+                    <button type="button" class="delivery-type-chip" data-tipo="retiro">
+                        <span class="material-symbols-outlined">storefront</span> Retiro
+                    </button>
+                    <button type="button" class="delivery-type-chip" data-tipo="delivery">
+                        <span class="material-symbols-outlined">local_shipping</span> Delivery
+                    </button>
+                </div>
+                <button type="button" id="btnRefreshDeliveries" class="btn-refresh-deliveries" title="Actualizar listado">
+                    <span class="material-symbols-outlined">refresh</span>
+                    <span>Actualizar</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="deliveries-results-meta" id="deliveriesResultsMeta"></div>
+
+        <!-- Listado de pedidos para entregar -->
+        <div id="deliveriesList" class="deliveries-grid"></div>
+    </div>
+
+    <footer class="footer-main">
+        <div class="footer-content">
+            <div class="footer-section">
+                <div class="footer-section-title"><span class="material-symbols-outlined">person</span> Usuario</div>
+                <div class="footer-section-item">
+                    <span id="userStatusFooter" class="user-badge">sin registrar</span>
+                </div>
+            </div>
+            <div class="footer-section">
+                <div class="footer-section-title"><span class="material-symbols-outlined">info</span> Acerca de</div>
+                <div class="footer-section-item">Sistema de gestión de ventas de <strong>ECOS de Esperanza</strong></div>
+            </div>
+            <div class="footer-section">
+                <div class="footer-section-title"><span class="material-symbols-outlined">contact_support</span> Contacto</div>
+                <div class="footer-section-item"><a href="https://www.instagram.com/ecos.jovenesfybp/" target="_blank" rel="noopener noreferrer">ECOS</a></div>
+                <div class="footer-section-item"><a href="https://www.instagram.com/leomorabito2002/" target="_blank" rel="noopener noreferrer">Leo Morabito</a></div>
+            </div>
+        </div>
+        <div class="footer-divider"></div>
+        <div class="footer-bottom">
+            <div class="footer-credit">
+                Hecho por <strong>Leo Morabito</strong> |
+                <a href="https://github.com/leomorabito02" target="_blank" rel="noopener noreferrer" style="color: inherit;">GitHub</a>
+            </div>
+        </div>
+    </footer>
+
+    <script type="module" src="js/pages/deliveries-page.js"></script>
+
+    <!-- Bottom Navbar (Desktop: 6 tabs en header · Mobile: 4 principales + Más) -->
+    <nav class="bottom-navbar">
+        <a href="index.html" class="nav-btn">
+            <span class="material-symbols-outlined">add_circle</span>
+            <span>Nueva Venta</span>
+        </a>
+        <a href="donacion.html" class="nav-btn">
+            <span class="material-symbols-outlined">volunteer_activism</span>
+            <span>Nueva Donación</span>
+        </a>
+        <a href="mis-ventas.html" class="nav-btn">
+            <span class="material-symbols-outlined">person_pin</span>
+            <span>Mis Ventas</span>
+        </a>
+        <a href="entregas.html" class="nav-btn active">
+            <span class="material-symbols-outlined">local_shipping</span>
+            <span>Entregas</span>
+        </a>
+        <a href="estadisticas.html" class="nav-btn nav-desktop-only">
+            <span class="material-symbols-outlined">bar_chart</span>
+            <span>General</span>
+        </a>
+        <a href="login.html" class="nav-btn nav-desktop-only">
+            <span class="material-symbols-outlined">admin_panel_settings</span>
+            <span>Admin</span>
+        </a>
+        <button type="button" class="nav-btn nav-more-btn" aria-haspopup="dialog" aria-expanded="false">
+            <span class="material-symbols-outlined">apps</span>
+            <span>Más</span>
+        </button>
+    </nav>
+</body>
+</html>

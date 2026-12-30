@@ -226,8 +226,13 @@ body.vendor-picker-open {
     color: var(--md-sys-color-on-surface-variant, #475569);
     font-size: 14px;
     font-weight: 500;
+    white-space: nowrap;
     cursor: pointer;
     transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.general-subtab-btn .material-symbols-outlined {
+    font-size: 18px;
 }
 
 .general-subtab-btn.active {
@@ -235,6 +240,20 @@ body.vendor-picker-open {
     color: var(--md-sys-color-primary, #084c75);
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
     font-weight: 600;
+}
+
+@media (max-width: 600px) {
+    .general-subtabs {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 6px;
+        padding: 6px;
+    }
+
+    .general-subtab-btn {
+        padding: 10px 8px;
+        font-size: 13px;
+    }
 }
 
 .view-scope-banner {

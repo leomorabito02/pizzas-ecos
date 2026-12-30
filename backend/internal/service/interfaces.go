@@ -11,7 +11,9 @@ type SaleService interface {
 	CreateSale(ctx context.Context, req *domain.CreateSaleRequest) (int, error)
 	UpdateSale(ctx context.Context, ventaID int, req *domain.UpdateSaleRequest) error
 	GetStatistics(ctx context.Context, limit, offset int) (map[string]interface{}, error)
+	GetSaleByID(ctx context.Context, ventaID, vendedorID int) (*domain.VentaStats, error)
 	GetAllSales(ctx context.Context, limit, offset int, vendedor string) ([]domain.VentaStats, error)
+	GetDeliveries(ctx context.Context, query, estado, tipoEntrega string) (*domain.DeliveriesResponse, error)
 	GetVendorDashboard(ctx context.Context, vendedorID, limit, offset int) (*domain.VendorDashboardResponse, error)
 }
 

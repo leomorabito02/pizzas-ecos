@@ -26,6 +26,7 @@ type mockSaleRepo struct {
 	belongsResult  bool
 	vendorSummary  *domain.VendorSummary
 	summary        map[string]interface{}
+	allSales       []domain.VentaStats
 }
 
 func (m *mockSaleRepo) InsertSale(ctx context.Context, clienteID *int, vendedorID int, total float64, paymentMethod, estado, tipoEntrega string) (int, error) {
@@ -57,8 +58,11 @@ func (m *mockSaleRepo) RecalculateSaleTotal(ctx context.Context, ventaID int) (f
 func (m *mockSaleRepo) BelongsToVendor(ctx context.Context, ventaID, vendedorID int) (bool, error) {
 	return m.belongsResult, nil
 }
+func (m *mockSaleRepo) GetSaleByID(ctx context.Context, ventaID int) (*domain.VentaStats, error) {
+	return &domain.VentaStats{ID: ventaID, Cliente: "Lucía", Estado: "sin_pagar"}, nil
+}
 func (m *mockSaleRepo) GetAllSales(ctx context.Context, includeCancelled bool, limit, offset, vendedorID int) ([]domain.VentaStats, error) {
-	return nil, nil
+	return m.allSales, nil
 }
 func (m *mockSaleRepo) GetSummary(ctx context.Context) (map[string]interface{}, error) {
 	if m.summary != nil {
@@ -333,6 +337,56 @@ func TestSaleService_UpdateSale_RejectsForeignVendorSale(t *testing.T) {
 	// Assert
 	if !errors.Is(err, domain.ErrForbidden) {
 		t.Errorf("expected ErrForbidden when vendor does not own sale, got %v", err)
+	}
+}
+
+func TestSaleService_GetSaleByID_EnforcesVendorOwnership(t *testing.T) {
+	// Arrange
+	saleRepo := &mockSaleRepo{belongsResult: false}
+	svc := NewSaleService(&fakeTxManager{}, saleRepo, &mockProductRepo{}, &mockVendorRepo{}, &mockCustomerRepo{}, &mockDonationRepo{})
+
+	// Act & Assert: foreign vendor gets ErrForbidden
+	if _, err := svc.GetSaleByID(context.Background(), 27, 5); !errors.Is(err, domain.ErrForbidden) {
+		t.Errorf("expected ErrForbidden for foreign vendor, got %v", err)
+	}
+
+	// Act & Assert: owning vendor gets sale
+	saleRepo.belongsResult = true
+	venta, err := svc.GetSaleByID(context.Background(), 27, 5)
+	if err != nil || venta == nil || venta.ID != 27 {
+		t.Errorf("expected sale #27, got venta=%+v err=%v", venta, err)
+	}
+}
+
+func TestSaleService_GetDeliveries_FiltersByVendorCustomerAndStatus(t *testing.T) {
+	// Arrange
+	saleRepo := &mockSaleRepo{
+		allSales: []domain.VentaStats{
+			{ID: 1, Vendedor: "Leonardo", Cliente: "Lucía Pérez", Estado: "sin_pagar", TipoEntrega: "retiro"},
+			{ID: 2, Vendedor: "María", Cliente: "Carlos Gómez", Estado: "pagada", TipoEntrega: "delivery"},
+			{ID: 3, Vendedor: "Leonardo", Cliente: "Ana López", Estado: "entregada", TipoEntrega: "retiro"},
+		},
+	}
+	svc := NewSaleService(&fakeTxManager{}, saleRepo, &mockProductRepo{}, &mockVendorRepo{}, &mockCustomerRepo{}, &mockDonationRepo{})
+
+	// Act: accent-insensitive search by customer + pending filter
+	resp, err := svc.GetDeliveries(context.Background(), "lucia", "pendientes", "retiro")
+
+	// Assert
+	if err != nil {
+		t.Fatalf("GetDeliveries() error = %v", err)
+	}
+	if resp.Resumen.Total != 3 || resp.Resumen.PendientesEntrega != 2 || resp.Resumen.Entregadas != 1 {
+		t.Errorf("unexpected summary: %+v", resp.Resumen)
+	}
+	if len(resp.Ventas) != 1 || resp.Ventas[0].ID != 1 {
+		t.Errorf("expected only sale #1, got %+v", resp.Ventas)
+	}
+
+	// Act: search by vendor returns all matching vendor sales when estado=""
+	byVendor, err := svc.GetDeliveries(context.Background(), "leonardo", "", "")
+	if err != nil || len(byVendor.Ventas) != 2 {
+		t.Errorf("expected 2 sales for vendor leonardo, got %d (err=%v)", len(byVendor.Ventas), err)
 	}
 }
 

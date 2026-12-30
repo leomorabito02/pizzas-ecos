@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 
 	"pizzas-ecos/internal/domain"
 	"pizzas-ecos/internal/repository"
@@ -234,6 +236,19 @@ func (s *saleService) GetStatistics(ctx context.Context, limit, offset int) (map
 	}, nil
 }
 
+func (s *saleService) GetSaleByID(ctx context.Context, ventaID, vendedorID int) (*domain.VentaStats, error) {
+	if vendedorID > 0 {
+		owns, err := s.saleRepo.BelongsToVendor(ctx, ventaID, vendedorID)
+		if err != nil {
+			return nil, err
+		}
+		if !owns {
+			return nil, fmt.Errorf("%w: esta venta pertenece a otro vendedor", domain.ErrForbidden)
+		}
+	}
+	return s.saleRepo.GetSaleByID(ctx, ventaID)
+}
+
 func (s *saleService) GetAllSales(ctx context.Context, limit, offset int, vendedor string) ([]domain.VentaStats, error) {
 	vendedorID := 0
 	if vendedor != "" {
@@ -248,6 +263,94 @@ func (s *saleService) GetAllSales(ctx context.Context, limit, offset int, vended
 	}
 
 	return s.saleRepo.GetAllSales(ctx, true, limit, offset, vendedorID)
+}
+
+var accentReplacer = strings.NewReplacer(
+	"á", "a", "é", "e", "í", "i", "ó", "o", "ú", "u", "ü", "u", "ñ", "n",
+	"Á", "a", "É", "e", "Í", "i", "Ó", "o", "Ú", "u", "Ü", "u", "Ñ", "n",
+)
+
+func normalizeSearch(s string) string {
+	return strings.ToLower(strings.TrimSpace(accentReplacer.Replace(s)))
+}
+
+// GetDeliveries returns non-cancelled sales filtered by vendor/customer/phone/id, status, and delivery type.
+func (s *saleService) GetDeliveries(ctx context.Context, query, estado, tipoEntrega string) (*domain.DeliveriesResponse, error) {
+	allSales, err := s.saleRepo.GetAllSales(ctx, false, 1000, 0, 0)
+	if err != nil {
+		return nil, fmt.Errorf("getting deliveries sales: %w", err)
+	}
+
+	summary := domain.DeliveriesSummary{Total: len(allSales)}
+	normQ := normalizeSearch(query)
+	normEstado := strings.ToLower(strings.TrimSpace(estado))
+	normEntrega := strings.ToLower(strings.TrimSpace(tipoEntrega))
+
+	filtered := make([]domain.VentaStats, 0, len(allSales))
+	for _, v := range allSales {
+		switch v.Estado {
+		case "entregada":
+			summary.Entregadas++
+		case "pagada":
+			summary.PagadasPorEntregar++
+			summary.PendientesEntrega++
+		default:
+			summary.SinPagar++
+			summary.PendientesEntrega++
+		}
+
+		// Filter by status
+		switch normEstado {
+		case "pendientes":
+			if v.Estado == "entregada" {
+				continue
+			}
+		case "sin_pagar":
+			if v.Estado != "sin_pagar" && v.Estado != "" {
+				continue
+			}
+		case "pagada":
+			if v.Estado != "pagada" {
+				continue
+			}
+		case "entregada":
+			if v.Estado != "entregada" {
+				continue
+			}
+		}
+
+		// Filter by delivery type
+		if normEntrega == "retiro" && v.TipoEntrega != "retiro" {
+			continue
+		}
+		if (normEntrega == "delivery" || normEntrega == "envio") && v.TipoEntrega != "delivery" && v.TipoEntrega != "envio" && v.TipoEntrega != "" {
+			continue
+		}
+
+		// Filter by quick search (customer, vendor, phone, or #id)
+		if normQ != "" {
+			phoneStr := ""
+			if v.TelefonoCliente != nil && *v.TelefonoCliente > 0 {
+				phoneStr = strconv.Itoa(*v.TelefonoCliente)
+			}
+			idStr := strconv.Itoa(v.ID)
+			cleanQ := strings.TrimPrefix(normQ, "#")
+			matched := strings.Contains(normalizeSearch(v.Cliente), normQ) ||
+				strings.Contains(normalizeSearch(v.Vendedor), normQ) ||
+				(phoneStr != "" && strings.Contains(phoneStr, cleanQ)) ||
+				idStr == cleanQ
+			if !matched {
+				continue
+			}
+		}
+
+		filtered = append(filtered, v)
+	}
+
+	return &domain.DeliveriesResponse{
+		Resumen: summary,
+		Ventas:  filtered,
+	}, nil
 }
 
 // GetVendorDashboard returns scoped metrics, paginated sales, and customers for a single vendor.

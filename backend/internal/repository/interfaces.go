@@ -29,6 +29,7 @@ type SaleRepository interface {
 	UpdateSaleDetail(ctx context.Context, ventaID, detailID, cantidad int, subtotal float64) error
 	RecalculateSaleTotal(ctx context.Context, ventaID int) (float64, error)
 	BelongsToVendor(ctx context.Context, ventaID, vendedorID int) (bool, error)
+	GetSaleByID(ctx context.Context, ventaID int) (*domain.VentaStats, error)
 	GetAllSales(ctx context.Context, includeCancelled bool, limit, offset, vendedorID int) ([]domain.VentaStats, error)
 	GetSummary(ctx context.Context) (map[string]interface{}, error)
 	GetVendorsWithStats(ctx context.Context) ([]map[string]interface{}, error)

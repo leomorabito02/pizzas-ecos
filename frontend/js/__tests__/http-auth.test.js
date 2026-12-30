@@ -148,4 +148,21 @@ describe('HttpClient & AuthService', () => {
             expect.objectContaining({ method: 'GET' })
         );
     });
+
+    test('SalesApi.listDeliveries requests /api/v1/ventas/entregas with filters', async () => {
+        // Arrange
+        const fetchMock = jest.fn().mockResolvedValue(mockJsonResponse({ status: 200, data: { resumen: {}, ventas: [] } }));
+        const storage = new StorageService({ local: createMemoryStorage(), session: createMemoryStorage() });
+        const client = new HttpClient({ config: createConfig(), storage, fetchImpl: fetchMock });
+        const salesApi = new SalesApi(client, createConfig());
+
+        // Act
+        await salesApi.listDeliveries({ q: 'lucia', estado: 'pendientes' });
+
+        // Assert
+        expect(fetchMock).toHaveBeenCalledWith(
+            '/api/v1/ventas/entregas?q=lucia&estado=pendientes',
+            expect.objectContaining({ method: 'GET' })
+        );
+    });
 });

@@ -145,77 +145,132 @@
         </section>
 
         <!-- Modal para editar venta del vendedor -->
-        <div id="modalEditarVenta" class="modal hidden">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h2 id="modalEditarTitle">Editar Venta</h2>
-                    <button type="button" class="btn-close-modal">&times;</button>
-                </div>
-                <div class="modal-body">
-                    <div class="form-group">
-                        <label for="editarCliente">Cliente:</label>
-                        <div class="cliente-input-container">
-                            <input type="text" id="editarCliente" placeholder="Nombre del cliente">
-                            <div id="clientesDropdownEditar" class="clientes-dropdown hidden">
-                                <div class="clientes-dropdown-header">
-                                    <span class="clientes-dropdown-title">Tus clientes:</span>
-                                    <button type="button" class="btn-close-dropdown">✕</button>
-                                </div>
-                                <div id="clientesListEditar" class="clientes-list"></div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="form-group">
-                        <label for="editarTelefono">Teléfono del cliente:</label>
-                        <input type="number" id="editarTelefono" placeholder="Teléfono del cliente" min="0" inputmode="numeric">
-                    </div>
-                    <div class="form-group">
-                        <label for="editarEstado">Estado:</label>
-                        <select id="editarEstado">
-                            <option value="sin_pagar">Sin Pagar</option>
-                            <option value="pagada">Pagada</option>
-                            <option value="entregada">Entregada</option>
-                            <option value="cancelada">Cancelada</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label for="editarPago">Método de Pago:</label>
-                        <select id="editarPago">
-                            <option value="efectivo">Efectivo</option>
-                            <option value="transferencia">Transferencia</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label for="editarEntrega">Tipo de Entrega:</label>
-                        <select id="editarEntrega">
-                            <option value="envio">Delivery</option>
-                            <option value="retiro">Retiro</option>
-                        </select>
-                    </div>
-
+        <div id="modalEditarVenta" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalEditarTitle">
+            <div class="modal-content modal-edit-sale">
+                <div class="modal-header modal-edit-header">
                     <div>
-                        <h3 style="color: #333; margin: 0 0 10px 0; font-size: 16px;">Productos</h3>
-                        <div id="productosEditables"></div>
+                        <h2 id="modalEditarTitle">Editar Venta</h2>
+                        <p id="modalEditarSubtitle" class="modal-edit-subtitle"></p>
+                    </div>
+                    <button type="button" class="btn-close-modal" aria-label="Cerrar">&times;</button>
+                </div>
+
+                <div class="modal-body modal-edit-body">
+                    <!-- 1. Estado, Pago y Entrega (1 toque) -->
+                    <div class="edit-section-card">
+                        <div class="edit-section-label">
+                            <span class="material-symbols-outlined">tune</span> Estado y Pago
+                        </div>
+
+                        <div class="edit-chips-block">
+                            <span class="edit-field-caption">Estado del pedido</span>
+                            <input type="hidden" id="editarEstado" value="sin_pagar">
+                            <div class="edit-chip-grid edit-chip-grid-status" data-chip-group="editarEstado">
+                                <button type="button" class="edit-chip chip-status-sin-pagar" data-value="sin_pagar">
+                                    <span class="material-symbols-outlined">schedule</span> Sin Pagar
+                                </button>
+                                <button type="button" class="edit-chip chip-status-pagada" data-value="pagada">
+                                    <span class="material-symbols-outlined">check_circle</span> Pagada
+                                </button>
+                                <button type="button" class="edit-chip chip-status-entregada" data-value="entregada">
+                                    <span class="material-symbols-outlined">local_shipping</span> Entregada
+                                </button>
+                                <button type="button" class="edit-chip chip-status-cancelada" data-value="cancelada">
+                                    <span class="material-symbols-outlined">cancel</span> Cancelada
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="edit-two-col">
+                            <div class="edit-chips-block">
+                                <span class="edit-field-caption">Método de pago</span>
+                                <input type="hidden" id="editarPago" value="efectivo">
+                                <div class="edit-chip-grid" data-chip-group="editarPago">
+                                    <button type="button" class="edit-chip" data-value="efectivo">
+                                        <span class="material-symbols-outlined">payments</span> Efectivo
+                                    </button>
+                                    <button type="button" class="edit-chip" data-value="transferencia">
+                                        <span class="material-symbols-outlined">account_balance</span> Transf.
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="edit-chips-block">
+                                <span class="edit-field-caption">Entrega</span>
+                                <input type="hidden" id="editarEntrega" value="envio">
+                                <div class="edit-chip-grid" data-chip-group="editarEntrega">
+                                    <button type="button" class="edit-chip" data-value="envio">
+                                        <span class="material-symbols-outlined">local_shipping</span> Delivery
+                                    </button>
+                                    <button type="button" class="edit-chip" data-value="retiro">
+                                        <span class="material-symbols-outlined">storefront</span> Retiro
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
-                    <div class="agregar-producto-section">
-                        <h4>+ Agregar producto</h4>
-                        <div class="agregar-producto-grid">
-                            <select id="nuevoProductoSelect">
-                                <option value="">Selecciona producto...</option>
+                    <!-- 2. Productos -->
+                    <div class="edit-section-card">
+                        <div class="edit-section-label">
+                            <span class="material-symbols-outlined">local_pizza</span> Productos del pedido
+                        </div>
+                        <div id="productosEditables"></div>
+
+                        <div class="agregar-producto-section">
+                            <span class="edit-field-caption">+ Agregar otro producto</span>
+                            <select id="nuevoProductoSelect" class="edit-add-select">
+                                <option value="">Seleccioná un producto...</option>
                             </select>
-                            <div class="cantidad-controls-modal">
-                                <button type="button" class="btn-cantidad-menos-modal" id="btnMenosProducto">−</button>
-                                <input type="number" id="nuevoProductoCantidad" min="1" value="1" readonly>
-                                <button type="button" class="btn-cantidad-mas-modal" id="btnMasProducto">+</button>
+                            <div class="agregar-producto-actions">
+                                <div class="cantidad-controls-modal">
+                                    <button type="button" class="btn-cantidad-menos-modal" id="btnMenosProducto" aria-label="Restar">−</button>
+                                    <input type="number" id="nuevoProductoCantidad" min="1" value="1" readonly>
+                                    <button type="button" class="btn-cantidad-mas-modal" id="btnMasProducto" aria-label="Sumar">+</button>
+                                </div>
+                                <button type="button" id="btnAgregarProducto">
+                                    <span class="material-symbols-outlined">add</span> Agregar
+                                </button>
                             </div>
-                            <button type="button" id="btnAgregarProducto">Agregar</button>
+                        </div>
+                    </div>
+
+                    <!-- 3. Datos del Cliente -->
+                    <div class="edit-section-card">
+                        <div class="edit-section-label">
+                            <span class="material-symbols-outlined">person</span> Datos del cliente
+                        </div>
+                        <div class="edit-two-col">
+                            <div class="form-group">
+                                <label for="editarCliente">Nombre</label>
+                                <div class="cliente-input-container">
+                                    <input type="text" id="editarCliente" placeholder="Nombre del cliente">
+                                    <div id="clientesDropdownEditar" class="clientes-dropdown hidden">
+                                        <div class="clientes-dropdown-header">
+                                            <span class="clientes-dropdown-title">Tus clientes:</span>
+                                            <button type="button" class="btn-close-dropdown">✕</button>
+                                        </div>
+                                        <div id="clientesListEditar" class="clientes-list"></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label for="editarTelefono">Teléfono</label>
+                                <input type="number" id="editarTelefono" placeholder="Ej: 3512114457" min="0" inputmode="numeric">
+                            </div>
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn-guardar-cambios">Guardar Cambios</button>
-                    <button type="button" class="btn-cancelar-modal">Cancelar</button>
+
+                <div class="modal-footer modal-edit-footer">
+                    <div class="modal-edit-total">
+                        <span>Total estimado</span>
+                        <strong id="modalEditarTotal">$ 0,00</strong>
+                    </div>
+                    <div class="modal-edit-footer-actions">
+                        <button type="button" class="btn-cancelar-modal">Cancelar</button>
+                        <button type="button" class="btn-guardar-cambios">Guardar Cambios</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -250,7 +305,7 @@
 
     <script type="module" src="js/pages/my-sales-page.js"></script>
 
-    <!-- Bottom Navbar (5 accesos) -->
+    <!-- Bottom Navbar -->
     <nav class="bottom-navbar">
         <a href="index.html" class="nav-btn">
             <span class="material-symbols-outlined">add_circle</span>
@@ -264,14 +319,22 @@
             <span class="material-symbols-outlined">person_pin</span>
             <span>Mis Ventas</span>
         </a>
-        <a href="estadisticas.html" class="nav-btn">
+        <a href="entregas.html" class="nav-btn">
+            <span class="material-symbols-outlined">local_shipping</span>
+            <span>Entregas</span>
+        </a>
+        <a href="estadisticas.html" class="nav-btn nav-desktop-only">
             <span class="material-symbols-outlined">bar_chart</span>
             <span>General</span>
         </a>
-        <a href="login.html" class="nav-btn">
+        <a href="login.html" class="nav-btn nav-desktop-only">
             <span class="material-symbols-outlined">admin_panel_settings</span>
             <span>Admin</span>
         </a>
+        <button type="button" class="nav-btn nav-more-btn" aria-haspopup="dialog" aria-expanded="false">
+            <span class="material-symbols-outlined">apps</span>
+            <span>Más</span>
+        </button>
     </nav>
 </body>
 </html>

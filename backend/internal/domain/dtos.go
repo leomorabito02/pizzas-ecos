@@ -132,6 +132,21 @@ type VendorDashboardResponse struct {
 	Clientes []Cliente     `json:"clientes"`
 }
 
+// DeliveriesSummary aggregates quick operational counters for the deliveries screen.
+type DeliveriesSummary struct {
+	Total               int `json:"total"`
+	PendientesEntrega   int `json:"pendientes_entrega"`
+	SinPagar            int `json:"sin_pagar"`
+	PagadasPorEntregar  int `json:"pagadas_por_entregar"`
+	Entregadas          int `json:"entregadas"`
+}
+
+// DeliveriesResponse returns filtered sales and live operational counts for deliveries.
+type DeliveriesResponse struct {
+	Resumen DeliveriesSummary `json:"resumen"`
+	Ventas  []VentaStats      `json:"ventas"`
+}
+
 // DataResponse holds initial bootstrap data for the sales form.
 type DataResponse struct {
 	ClientesPorVendedor map[string][]Cliente `json:"clientesPorVendedor"`

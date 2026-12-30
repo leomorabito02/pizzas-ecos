@@ -128,6 +128,30 @@ export class SalesApi {
             signal
         });
     }
+
+    getById(id, { vendedorId = null, bypassCache = false, signal = null } = {}) {
+        const qs = vendedorId ? `?vendedor_id=${encodeURIComponent(vendedorId)}` : '';
+        return this._http.request(`/ventas/${encodeURIComponent(id)}${qs}`, {
+            cacheKey: `sales:id:${id}:${vendedorId || 'any'}`,
+            cacheTTL: this._config.cacheTTL.sales,
+            bypassCache,
+            signal
+        });
+    }
+
+    listDeliveries({ q = '', estado = '', tipoEntrega = '', bypassCache = false, signal = null } = {}) {
+        const params = new URLSearchParams();
+        if (q) params.set('q', q);
+        if (estado) params.set('estado', estado);
+        if (tipoEntrega) params.set('tipo_entrega', tipoEntrega);
+        const qs = params.toString() ? `?${params.toString()}` : '';
+        return this._http.request(`/ventas/entregas${qs}`, {
+            cacheKey: `sales:deliveries:${qs}`,
+            cacheTTL: this._config.cacheTTL.sales,
+            bypassCache,
+            signal
+        });
+    }
 }
 
 export class ProductsApi {

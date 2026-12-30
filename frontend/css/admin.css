@@ -1027,3 +1027,109 @@ tr.cancelada {
     gap: 16px;
     margin-top: 16px;
 }
+
+/* ---- Mobile "Más" bottom sheet & desktop nav visibility ---- */
+.nav-desktop-only {
+    display: none;
+}
+
+.nav-more-btn {
+    background: transparent;
+    border: none;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+@media (min-width: 769px) {
+    .bottom-navbar {
+        gap: 12px;
+        padding: 0 24px;
+    }
+
+    .nav-desktop-only {
+        display: flex;
+    }
+
+    .nav-more-btn {
+        display: none;
+    }
+}
+
+.nav-more-backdrop {
+    position: fixed;
+    inset: 0;
+    background-color: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(2px);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    z-index: 2500;
+}
+
+.nav-more-backdrop.hidden {
+    display: none;
+}
+
+.nav-more-sheet {
+    width: 100%;
+    max-width: 520px;
+    background-color: var(--md-sys-color-surface, #ffffff);
+    border-radius: 24px 24px 0 0;
+    padding: 18px 20px calc(24px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.18);
+}
+
+.nav-more-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+}
+
+.nav-more-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--md-sys-color-on-surface, #1e293b);
+}
+
+.nav-more-close {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: none;
+    background-color: var(--md-sys-color-surface-variant, #eef2f5);
+    color: var(--md-sys-color-on-surface-variant, #475569);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.nav-more-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+}
+
+.nav-more-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 12px;
+    border-radius: 14px;
+    text-decoration: none;
+    background-color: var(--md-sys-color-surface-variant, #f1f5f9);
+    color: var(--md-sys-color-on-surface, #1e293b);
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.nav-more-item.active {
+    background-color: var(--md-sys-color-primary-container, #d3e4f4);
+    color: var(--md-sys-color-primary, #084c75);
+    font-weight: 700;
+}
+
+.nav-more-item .material-symbols-outlined {
+    font-size: 22px;
+}

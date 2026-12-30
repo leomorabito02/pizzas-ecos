@@ -1,5 +1,5 @@
 import { createAppContainer } from '../core/container.js';
-import { clearChildren, debounce, el, formatCurrency, preventActiveNavReload } from '../core/dom.js';
+import { clearChildren, debounce, el, formatCurrency, icon, preventActiveNavReload } from '../core/dom.js';
 import { validateSaleInput } from '../core/validators.js';
 import { buildWhatsAppMessage, buildWhatsAppURL, normalizeWhatsAppPhone } from '../core/whatsapp.js';
 import { setButtonLoading, showToast } from '../ui/feedback.js';
@@ -169,30 +169,77 @@ export function initFormPage(container = createAppContainer()) {
         clearChildren(pedidoItems);
 
         if (state.productosEnVenta.length === 0) {
-            pedidoItems.appendChild(el('div', { className: 'pedido-vacio', text: 'Agrega productos a tu pedido' }));
+            pedidoItems.appendChild(
+                el('div', { className: 'pedido-vacio' }, [
+                    icon('shopping_cart', { fontSize: '28px', opacity: '0.45' }),
+                    el('span', { text: 'Agregá productos desde el catálogo de arriba' })
+                ])
+            );
             return;
         }
 
         const frag = document.createDocumentFragment();
+        let totalUnits = 0;
+        let totalAmount = 0;
+
         state.productosEnVenta.forEach((p, index) => {
+            totalUnits += p.cantidad;
+            totalAmount += p.total;
             frag.appendChild(
                 el('div', { className: 'pedido-item' }, [
-                    el('div', { className: 'item-info' }, [
-                        el('strong', { text: p.nombre }),
-                        el('span', { text: `${p.cantidad} x ${formatCurrency(p.precio)}` })
+                    el('div', { className: 'pedido-item-info' }, [
+                        el('span', { className: 'pedido-item-name', text: p.nombre }),
+                        el('span', { className: 'pedido-item-cantidad', text: `${formatCurrency(p.precio)} c/u` })
                     ]),
-                    el('div', { className: 'item-total' }, [
-                        el('strong', { text: formatCurrency(p.total) }),
+                    el('div', { className: 'pedido-item-right' }, [
+                        el('div', { className: 'pedido-stepper' }, [
+                            el('button', {
+                                type: 'button',
+                                className: 'pedido-stepper-btn',
+                                dataset: { cartProductId: p.producto_id, delta: -1 },
+                                ariaLabel: 'Disminuir cantidad',
+                                text: '−'
+                            }),
+                            el('span', { className: 'pedido-stepper-qty', text: String(p.cantidad) }),
+                            el('button', {
+                                type: 'button',
+                                className: 'pedido-stepper-btn',
+                                dataset: { cartProductId: p.producto_id, delta: 1 },
+                                ariaLabel: 'Aumentar cantidad',
+                                text: '+'
+                            })
+                        ]),
+                        el('span', { className: 'pedido-item-price', text: formatCurrency(p.total) }),
                         el('button', {
                             type: 'button',
-                            className: 'btn-remove-pedido-text',
+                            className: 'btn-remove-pedido-icon',
                             dataset: { removeIndex: index },
-                            text: '✕ Quitar'
-                        })
+                            ariaLabel: `Quitar ${p.nombre}`,
+                            title: 'Quitar'
+                        }, [icon('delete_outline', { fontSize: '18px' })])
                     ])
                 ])
             );
         });
+
+        frag.appendChild(
+            el('div', { className: 'pedido-footer-summary' }, [
+                el('span', {
+                    className: 'pedido-footer-count',
+                    text: `${totalUnits} ${totalUnits === 1 ? 'unidad' : 'unidades'}`
+                }),
+                el('div', { className: 'pedido-footer-right' }, [
+                    el('button', {
+                        type: 'button',
+                        className: 'btn-clear-pedido',
+                        dataset: { clearCart: 'true' },
+                        text: 'Vaciar'
+                    }),
+                    el('strong', { className: 'pedido-footer-total', text: formatCurrency(totalAmount) })
+                ])
+            ])
+        );
+
         pedidoItems.appendChild(frag);
     }
 
@@ -355,8 +402,27 @@ export function initFormPage(container = createAppContainer()) {
         modifyQuantity(parseInt(btn.dataset.id, 10), parseInt(btn.dataset.delta, 10));
     });
 
-    // Event delegation on order summary
+    // Event delegation on order summary (steppers, remove item, clear cart)
     pedidoItems?.addEventListener('click', (e) => {
+        const stepBtn = e.target.closest('[data-cart-product-id]');
+        if (stepBtn) {
+            e.preventDefault();
+            modifyQuantity(parseInt(stepBtn.dataset.cartProductId, 10), parseInt(stepBtn.dataset.delta, 10));
+            return;
+        }
+        const clearBtn = e.target.closest('[data-clear-cart]');
+        if (clearBtn) {
+            e.preventDefault();
+            state.productosEnVenta.forEach((item) => {
+                const qtyEl = document.getElementById(`qty-${item.producto_id}`);
+                if (qtyEl) qtyEl.textContent = '0';
+            });
+            state.productosEnVenta = [];
+            saveDraft();
+            updateTotal();
+            renderPedido();
+            return;
+        }
         const btn = e.target.closest('[data-remove-index]');
         if (!btn) return;
         e.preventDefault();

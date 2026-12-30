@@ -1,0 +1,381 @@
+/* ---- Entregas (Quick Delivery & Payment Screen) ---- */
+.deliveries-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.delivery-search-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+    background-color: var(--md-sys-color-surface);
+    border: 1.5px solid var(--md-sys-color-outline);
+    border-radius: 14px;
+    padding: 0 12px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.delivery-search-box:focus-within {
+    border-color: var(--md-sys-color-primary);
+    box-shadow: 0 0 0 3px rgba(8, 76, 117, 0.12);
+}
+
+.delivery-search-icon {
+    color: var(--md-sys-color-on-surface-variant);
+    font-size: 22px;
+    flex-shrink: 0;
+}
+
+#deliverySearchInput {
+    flex: 1;
+    border: none;
+    background: transparent;
+    padding: 13px 10px;
+    font-size: 15px;
+    color: var(--md-sys-color-on-surface);
+    outline: none;
+}
+
+.btn-clear-search {
+    border: none;
+    background: var(--md-sys-color-surface-variant);
+    color: var(--md-sys-color-on-surface-variant);
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.btn-clear-search.hidden {
+    display: none;
+}
+
+.delivery-status-tabs {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+}
+
+.delivery-status-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.delivery-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--md-sys-color-outline-variant);
+    background-color: var(--md-sys-color-surface);
+    color: var(--md-sys-color-on-surface-variant);
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.delivery-status-pill strong {
+    padding: 1px 7px;
+    border-radius: 999px;
+    background-color: var(--md-sys-color-surface-variant);
+    font-size: 12px;
+}
+
+.delivery-status-pill.active {
+    background-color: var(--md-sys-color-primary);
+    border-color: var(--md-sys-color-primary);
+    color: var(--md-sys-color-on-primary);
+}
+
+.delivery-status-pill.active strong {
+    background-color: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+}
+
+.delivery-subtoolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.delivery-type-chips {
+    display: flex;
+    gap: 6px;
+}
+
+.delivery-type-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--md-sys-color-outline-variant);
+    background-color: var(--md-sys-color-surface);
+    color: var(--md-sys-color-on-surface-variant);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.delivery-type-chip .material-symbols-outlined {
+    font-size: 16px;
+}
+
+.delivery-type-chip.active {
+    background-color: var(--md-sys-color-primary-container);
+    border-color: var(--md-sys-color-primary);
+    color: var(--md-sys-color-on-primary-container);
+    font-weight: 600;
+}
+
+.btn-refresh-deliveries {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--md-sys-color-outline-variant);
+    background-color: var(--md-sys-color-surface);
+    color: var(--md-sys-color-primary);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.btn-refresh-deliveries .material-symbols-outlined {
+    font-size: 16px;
+}
+
+.deliveries-results-meta {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--md-sys-color-on-surface-variant);
+    margin-bottom: 12px;
+}
+
+.deliveries-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    gap: 14px;
+    align-items: start;
+}
+
+.delivery-card {
+    background-color: var(--md-sys-color-surface);
+    border: 1px solid var(--md-sys-color-outline-variant);
+    border-radius: 16px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    box-shadow: var(--md-elevation-1);
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.delivery-card-sin-pagar {
+    background-color: #fffbeb;
+    border-color: #fde68a;
+}
+
+.delivery-card-pagada {
+    background-color: #f0f7ff;
+    border-color: #bfdbfe;
+}
+
+.delivery-card-entregada {
+    background-color: #f2fbf5;
+    border-color: #bbf7d0;
+    opacity: 0.92;
+}
+
+.delivery-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.delivery-customer-block {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.delivery-customer-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 17px;
+    color: var(--md-sys-color-on-surface);
+}
+
+.delivery-sale-id {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background-color: var(--md-sys-color-surface-variant);
+    color: var(--md-sys-color-on-surface-variant);
+}
+
+.delivery-vendor-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 13px;
+    color: var(--md-sys-color-on-surface-variant);
+}
+
+.delivery-items-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.delivery-item-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 10px;
+    border-radius: 8px;
+    background-color: var(--md-sys-color-surface-variant);
+    color: var(--md-sys-color-on-surface);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.delivery-meta-strip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-top: 8px;
+    border-top: 1px dashed var(--md-sys-color-outline-variant);
+}
+
+.delivery-meta-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--md-sys-color-on-surface-variant);
+}
+
+.delivery-card-total {
+    margin-left: auto;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--md-sys-color-primary);
+}
+
+.delivery-card-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.delivery-actions-dual {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.btn-delivery-action {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 11px 12px;
+    border: none;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.1s ease, opacity 0.15s ease;
+}
+
+.btn-delivery-action:active {
+    transform: scale(0.98);
+}
+
+.btn-delivery-action:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+.btn-delivery-pay {
+    background-color: #dbeafe;
+    color: #1d4ed8;
+}
+
+.btn-delivery-pay:hover:not(:disabled) {
+    background-color: #bfdbfe;
+}
+
+.btn-delivery-deliver {
+    background-color: #16a34a;
+    color: #ffffff;
+}
+
+.btn-delivery-deliver:hover:not(:disabled) {
+    background-color: #15803d;
+}
+
+.delivery-card-done-bar {
+    align-items: center;
+    justify-content: space-between;
+    background-color: #dcfce7;
+    color: #166534;
+    padding: 8px 12px;
+    border-radius: 10px;
+}
+
+.delivery-done-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.btn-delivery-undo {
+    border: 1px solid #86efac;
+    background-color: #ffffff;
+    color: #166534;
+    padding: 5px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.deliveries-empty {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 40px 20px;
+    text-align: center;
+    color: var(--md-sys-color-on-surface-variant);
+}
+
+@media (max-width: 480px) {
+    .deliveries-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .delivery-actions-dual {
+        grid-template-columns: 1fr;
+    }
+}

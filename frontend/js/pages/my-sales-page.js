@@ -244,10 +244,21 @@ export function initMySalesPage(container = createAppContainer()) {
         }
     }
 
-    function openEditForSaleId(saleId) {
-        const venta = (state.dashboard?.ventas || []).find((v) => v.id === saleId);
+    async function openEditForSaleId(saleId) {
+        let venta = (state.dashboard?.ventas || []).find((v) => v.id === saleId);
         if (!venta) {
-            showToast('Esta venta está en otra página del listado; navegá a esa página para editarla.', 'info');
+            try {
+                const resp = await api.sales.getById(saleId, {
+                    vendedorId: state.activeVendor?.id || null
+                });
+                venta = resp?.data || resp || null;
+            } catch (err) {
+                showToast(`No se pudo cargar la venta #${saleId}: ${err.message}`, 'error');
+                return;
+            }
+        }
+        if (!venta) {
+            showToast(`No se encontró la venta #${saleId}`, 'error');
             return;
         }
         editModal.open({
