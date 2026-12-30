@@ -126,15 +126,20 @@
                                 <label for="newProductPrice">Precio ($)</label>
                                 <input type="number" id="newProductPrice" placeholder="Precio del producto" step="0.01" min="0" required>
                             </div>
-                            <div class="form-group" style="display: flex; flex-direction: row; align-items: center; gap: 8px; margin-top: 25px;">
-                                <input type="checkbox" id="newProductEsCombo" style="width: 20px; height: 20px;">
-                                <label for="newProductEsCombo" style="margin: 0; cursor: pointer;">Es un Combo</label>
+                            <div class="form-group combo-toggle-group">
+                                <label class="combo-toggle-field" for="newProductEsCombo">
+                                    <input type="checkbox" id="newProductEsCombo">
+                                    <span>Es un Combo</span>
+                                </label>
                             </div>
                         </div>
                         <div id="newProductComponentesContainer" class="hidden combo-components-box">
-                            <h4>Componentes del Combo</h4>
-                            <div id="newProductComponentesList"></div>
-                            <button type="button" class="btn-small btn-add-component" id="btnAddComponenteNew">+ Agregar Producto</button>
+                            <div class="combo-components-header">
+                                <h4><span class="material-symbols-outlined">inventory_2</span> Componentes del Combo</h4>
+                                <small class="form-hint">Elegí los productos individuales y las cantidades que incluye este combo.</small>
+                            </div>
+                            <div id="newProductComponentesList" class="combo-components-list"></div>
+                            <button type="button" class="btn-small btn-add-component" id="btnAddComponenteNew"><span class="material-symbols-outlined">add</span> Agregar Producto</button>
                         </div>
                         <button type="submit" class="btn-submit">Crear Producto</button>
                     </form>
@@ -170,14 +175,19 @@
                                 <label for="editProductPrice">Precio ($)</label>
                                 <input type="number" id="editProductPrice" step="0.01" min="0" required>
                             </div>
-                            <div class="form-group" style="display: flex; flex-direction: row; align-items: center; gap: 8px;">
-                                <input type="checkbox" id="editProductEsCombo" style="width: 20px; height: 20px;">
-                                <label for="editProductEsCombo" style="margin: 0; cursor: pointer;">Es un Combo</label>
+                            <div class="form-group combo-toggle-group">
+                                <label class="combo-toggle-field" for="editProductEsCombo">
+                                    <input type="checkbox" id="editProductEsCombo">
+                                    <span>Es un Combo</span>
+                                </label>
                             </div>
                             <div id="editProductComponentesContainer" class="hidden combo-components-box">
-                                <h4>Componentes del Combo</h4>
-                                <div id="editProductComponentesList"></div>
-                                <button type="button" class="btn-small btn-add-component" id="btnAddComponenteEdit">+ Agregar Producto</button>
+                                <div class="combo-components-header">
+                                    <h4><span class="material-symbols-outlined">inventory_2</span> Componentes del Combo</h4>
+                                    <small class="form-hint">Elegí los productos individuales y las cantidades que incluye este combo.</small>
+                                </div>
+                                <div id="editProductComponentesList" class="combo-components-list"></div>
+                                <button type="button" class="btn-small btn-add-component" id="btnAddComponenteEdit"><span class="material-symbols-outlined">add</span> Agregar Producto</button>
                             </div>
                             <div class="modal-actions">
                                 <button type="submit" class="btn-submit">Guardar Cambios</button>

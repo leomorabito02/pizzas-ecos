@@ -464,10 +464,18 @@ tr.cancelada {
 }
 
 .btn-add-component {
-    margin-top: 10px;
+    margin-top: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
     background-color: var(--md-sys-color-primary-container);
     color: var(--md-sys-color-on-primary-container);
     border: 1px solid var(--md-sys-color-outline);
+}
+
+.btn-add-component .material-symbols-outlined {
+    font-size: 18px;
 }
 
 .btn-edit {
@@ -480,24 +488,190 @@ tr.cancelada {
     color: var(--md-sys-color-on-error-container);
 }
 
-/* Combo components container & WhatsApp preview (Light + Dark mode) */
+/* Combo toggle checkbox & components editor (Light + Dark mode) */
+.combo-toggle-group {
+    justify-content: flex-end;
+}
+
+.combo-toggle-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    height: 46px;
+    padding: 0 16px;
+    border-radius: 10px;
+    border: 1px solid var(--md-sys-color-outline);
+    background-color: var(--md-sys-color-surface-variant);
+    color: var(--md-sys-color-on-surface) !important;
+    font-size: 14px !important;
+    font-weight: 500 !important;
+    cursor: pointer;
+    width: fit-content;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.combo-toggle-field:hover {
+    border-color: var(--md-sys-color-primary);
+}
+
+.combo-toggle-field input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    padding: 0;
+    accent-color: var(--md-sys-color-primary);
+    cursor: pointer;
+}
+
 .combo-components-box {
     background-color: var(--md-sys-color-surface-variant);
     border: 1px solid var(--md-sys-color-outline-variant);
-    border-radius: 12px;
-    padding: 16px;
-    margin-bottom: 16px;
+    border-radius: 14px;
+    padding: 18px;
+    margin-bottom: 18px;
 }
 
 .combo-components-box.hidden {
     display: none;
 }
 
+.combo-components-header {
+    margin-bottom: 14px;
+}
+
 .combo-components-box h4 {
-    margin: 0 0 12px 0;
-    font-size: 14px;
+    margin: 0 0 2px 0;
+    font-size: 15px;
     font-weight: 600;
     color: var(--md-sys-color-on-surface);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.combo-components-box h4 .material-symbols-outlined {
+    font-size: 20px;
+    color: var(--md-sys-color-primary);
+}
+
+.combo-components-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.componente-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.combo-comp-select {
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--md-sys-color-outline);
+    background-color: var(--md-sys-color-surface);
+    color: var(--md-sys-color-on-surface);
+    font-family: var(--md-sys-typescale-font);
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.combo-comp-select:focus {
+    border-color: var(--md-sys-color-primary);
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+}
+
+.combo-qty-group {
+    display: inline-flex;
+    align-items: center;
+    height: 44px;
+    border-radius: 10px;
+    border: 1px solid var(--md-sys-color-outline);
+    background-color: var(--md-sys-color-surface);
+    overflow: hidden;
+    flex-shrink: 0;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.combo-qty-group:focus-within {
+    border-color: var(--md-sys-color-primary);
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+}
+
+.combo-qty-prefix {
+    padding: 0 8px 0 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--md-sys-color-on-surface-variant);
+    user-select: none;
+}
+
+.combo-comp-qty {
+    width: 58px;
+    height: 100%;
+    padding: 0 8px 0 2px;
+    border: none !important;
+    background-color: transparent !important;
+    color: var(--md-sys-color-on-surface);
+    font-family: var(--md-sys-typescale-font);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center;
+    outline: none;
+    box-shadow: none !important;
+}
+
+.btn-remove-component {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: none;
+    background-color: var(--md-sys-color-error-container);
+    color: var(--md-sys-color-on-error-container);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: filter 0.15s ease, transform 0.15s ease;
+}
+
+.btn-remove-component .material-symbols-outlined {
+    font-size: 20px;
+}
+
+.btn-remove-component:hover,
+.btn-remove-component:active {
+    filter: brightness(0.92);
+    transform: scale(1.04);
+}
+
+:root[data-theme="dark"] .btn-remove-component:hover,
+:root[data-theme="dark"] .btn-remove-component:active {
+    filter: brightness(1.2);
+}
+
+@media (max-width: 520px) {
+    .componente-row {
+        flex-wrap: wrap;
+    }
+
+    .combo-comp-select {
+        flex: 1 1 100%;
+    }
+
+    .combo-qty-group {
+        flex: 1;
+    }
+
+    .combo-comp-qty {
+        width: 100%;
+    }
 }
 
 .danger-zone-desc {

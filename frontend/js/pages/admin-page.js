@@ -1,5 +1,5 @@
 import { createAppContainer } from '../core/container.js';
-import { clearChildren, el, formatEstado, preventActiveNavReload } from '../core/dom.js';
+import { clearChildren, el, formatEstado, icon, preventActiveNavReload } from '../core/dom.js';
 import { validateProductInput, validateUserInput, validateVendorInput } from '../core/validators.js';
 import { buildWhatsAppMessage } from '../core/whatsapp.js';
 import { renderTableBlockSkeleton } from '../ui/skeletons.js';
@@ -217,9 +217,9 @@ export function initAdminPage(container = createAppContainer()) {
         if (!list) return;
 
         const select = el('select', {
-            className: `${formType}-comp-select`,
-            required: true,
-            style: { flex: '1', padding: '8px' }
+            className: `combo-comp-select ${formType}-comp-select`,
+            'aria-label': 'Producto componente del combo',
+            required: true
         }, [
             el('option', { value: '', text: 'Seleccione producto...' }),
             ...state.productosCache
@@ -233,24 +233,26 @@ export function initAdminPage(container = createAppContainer()) {
 
         const qty = el('input', {
             type: 'number',
-            className: `${formType}-comp-qty`,
+            className: `combo-comp-qty ${formType}-comp-qty`,
+            'aria-label': 'Cantidad del componente',
             value: cantidad,
             min: 1,
-            required: true,
-            style: { width: '80px', padding: '8px' }
+            required: true
         });
+
+        const qtyGroup = el('div', { className: 'combo-qty-group' }, [
+            el('span', { className: 'combo-qty-prefix', text: 'Cant.' }),
+            qty
+        ]);
 
         const removeBtn = el('button', {
             type: 'button',
-            className: 'btn-small btn-delete btn-remove-component',
-            style: { padding: '8px' },
-            text: '✕'
-        });
+            className: 'btn-remove-component',
+            title: 'Quitar producto',
+            'aria-label': 'Quitar producto'
+        }, [icon('close')]);
 
-        const row = el('div', {
-            className: 'componente-row',
-            style: { display: 'flex', gap: '10px', marginBottom: '10px', alignItems: 'center' }
-        }, [select, qty, removeBtn]);
+        const row = el('div', { className: 'componente-row' }, [select, qtyGroup, removeBtn]);
 
         list.appendChild(row);
     }
