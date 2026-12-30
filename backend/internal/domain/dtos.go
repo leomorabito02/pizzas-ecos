@@ -118,9 +118,10 @@ type VendorSummary struct {
 	Pagado              float64              `json:"pagado"`
 	PagadoEfectivo      float64              `json:"pagado_efectivo"`
 	PagadoTransferencia float64              `json:"pagado_transferencia"`
-	Total               float64              `json:"total"`
-	ProductosVendidos   []VendorProductCount `json:"productos_vendidos"`
-	Deudores            []VendorDebtor       `json:"deudores"`
+	Total                float64              `json:"total"`
+	ProductosVendidos    []VendorProductCount `json:"productos_vendidos"`
+	ProductosDesglosados []VendorProductCount `json:"productos_desglosados"`
+	Deudores             []VendorDebtor       `json:"deudores"`
 }
 
 // VendorDashboardResponse holds scoped metrics, sales, and customers for a single vendor.

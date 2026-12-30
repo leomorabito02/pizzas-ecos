@@ -68,24 +68,48 @@ export function initMySalesPage(container = createAppContainer()) {
         setText('myMontoTotal', `$${(r.total || 0).toFixed(2)}`);
         setText('myEntregasDetalle', `Delivery: ${r.total_delivery || 0} · Retiro: ${r.total_retiro || 0}`);
 
-        // Products sold chips
+        // Products sold (Ventas + Productos individuales desglosados)
         if (productosListEl) {
             clearChildren(productosListEl);
             const prods = r.productos_vendidos || [];
-            if (prods.length === 0) {
-                productosListEl.appendChild(el('p', { className: 'no-data', text: 'Todavía no registraste productos vendidos.' }));
-            } else {
-                const frag = document.createDocumentFragment();
-                prods.forEach((p) => {
-                    frag.appendChild(
-                        el('div', { className: 'vendor-product-chip' }, [
-                            icon('local_pizza', { fontSize: '16px' }),
-                            el('span', { text: p.nombre }),
-                            el('strong', { text: `×${p.cantidad}` })
-                        ])
-                    );
-                });
-                productosListEl.appendChild(frag);
+            const desglose = r.productos_desglosados || [];
+            const totalItemsVendidos = prods.reduce((sum, p) => sum + (p.cantidad || 0), 0);
+            const totalUnidades = desglose.reduce((sum, p) => sum + (p.cantidad || 0), 0);
+
+            const ventasSection = el('div', { className: 'vendedor-section' }, [
+                el('div', { className: 'vendedor-section-header' }, [
+                    el('span', { className: 'vendedor-section-title' }, [
+                        icon('inventory_2', { fontSize: '16px' }),
+                        ' Ventas'
+                    ]),
+                    el('span', { className: 'vendedor-section-badge', text: `${totalItemsVendidos} ítems` })
+                ]),
+                prods.length > 0
+                    ? el('div', { className: 'vendedor-product-list' }, prods.map((p) => el('div', { className: 'vendedor-product-row' }, [
+                        el('span', { className: 'vendedor-product-name', text: p.nombre }),
+                        el('span', { className: 'vendedor-product-qty', text: String(p.cantidad) })
+                    ])))
+                    : el('div', { className: 'vendedor-empty-note', text: 'Todavía no registraste ventas.' })
+            ]);
+
+            productosListEl.appendChild(ventasSection);
+
+            if (desglose.length > 0) {
+                productosListEl.appendChild(
+                    el('div', { className: 'vendedor-section' }, [
+                        el('div', { className: 'vendedor-section-header' }, [
+                            el('span', { className: 'vendedor-section-title' }, [
+                                icon('local_pizza', { fontSize: '16px' }),
+                                ' Productos individuales'
+                            ]),
+                            el('span', { className: 'vendedor-section-badge', text: `${totalUnidades} u.` })
+                        ]),
+                        el('div', { className: 'vendedor-product-list' }, desglose.map((p) => el('div', { className: 'vendedor-product-row' }, [
+                            el('span', { className: 'vendedor-product-name', text: p.nombre }),
+                            el('span', { className: 'vendedor-product-qty', text: String(p.cantidad) })
+                        ])))
+                    ])
+                );
             }
         }
 

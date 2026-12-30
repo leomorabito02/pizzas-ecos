@@ -389,9 +389,10 @@ func (r *PostgresSaleRepository) GetVendorsWithStats(ctx context.Context) ([]map
 			"pagado":               0.0,
 			"pagado_efectivo":      0.0,
 			"pagado_transferencia": 0.0,
-			"total":                0.0,
-			"productos_vendidos":   []map[string]interface{}{},
-			"deudores":             []map[string]interface{}{},
+			"total":                 0.0,
+			"productos_vendidos":    []map[string]interface{}{},
+			"productos_desglosados": []map[string]interface{}{},
+			"deudores":              []map[string]interface{}{},
 		}
 	}
 
@@ -434,12 +435,13 @@ func (r *PostgresSaleRepository) GetVendorsWithStats(ctx context.Context) ([]map
 	sRows.Close()
 
 	pRows, err := ex.QueryContext(qCtx, `
-		SELECT v.vendedor_id, p.tipo_pizza, SUM(dv.cantidad)
+		SELECT v.vendedor_id, p.tipo_pizza, SUM(dv.cantidad) AS cantidad, p.es_combo
 		FROM detalle_ventas dv
 		JOIN ventas v ON dv.venta_id = v.id
 		JOIN productos p ON dv.producto_id = p.id
 		WHERE v.estado != 'cancelada'
-		GROUP BY v.vendedor_id, p.id, p.tipo_pizza
+		GROUP BY v.vendedor_id, p.id, p.tipo_pizza, p.es_combo
+		ORDER BY cantidad DESC, p.tipo_pizza ASC
 	`)
 	if err != nil {
 		return nil, err
@@ -447,18 +449,65 @@ func (r *PostgresSaleRepository) GetVendorsWithStats(ctx context.Context) ([]map
 	for pRows.Next() {
 		var vID, cantidad int
 		var nombre string
-		if err := pRows.Scan(&vID, &nombre, &cantidad); err != nil {
+		var esCombo bool
+		if err := pRows.Scan(&vID, &nombre, &cantidad, &esCombo); err != nil {
 			pRows.Close()
 			return nil, err
 		}
 		if vm, ok := vendedoresMap[vID]; ok {
 			prods := vm["productos_vendidos"].([]map[string]interface{})
-			prods = append(prods, map[string]interface{}{"nombre": nombre, "cantidad": cantidad})
+			prods = append(prods, map[string]interface{}{
+				"nombre":   nombre,
+				"cantidad": cantidad,
+				"es_combo": esCombo,
+			})
 			vm["productos_vendidos"] = prods
 			vm["total_items"] = vm["total_items"].(int) + cantidad
 		}
 	}
 	pRows.Close()
+
+	desgRows, err := ex.QueryContext(qCtx, `
+		SELECT vendedor_id, nombre, SUM(cantidad) AS cantidad FROM (
+			SELECT v.vendedor_id, p.tipo_pizza AS nombre, SUM(dv.cantidad) AS cantidad
+			FROM detalle_ventas dv
+			JOIN productos p ON dv.producto_id = p.id
+			JOIN ventas v ON dv.venta_id = v.id
+			WHERE v.estado != 'cancelada' AND p.es_combo = FALSE
+			GROUP BY v.vendedor_id, p.id, p.tipo_pizza
+			UNION ALL
+			SELECT v.vendedor_id, pc.tipo_pizza AS nombre, SUM(dv.cantidad * cp.cantidad) AS cantidad
+			FROM detalle_ventas dv
+			JOIN productos p ON dv.producto_id = p.id
+			JOIN ventas v ON dv.venta_id = v.id
+			JOIN combo_productos cp ON p.id = cp.combo_id
+			JOIN productos pc ON cp.producto_id = pc.id
+			WHERE v.estado != 'cancelada' AND p.es_combo = TRUE
+			GROUP BY v.vendedor_id, pc.id, pc.tipo_pizza
+		) desglose
+		GROUP BY vendedor_id, nombre
+		ORDER BY cantidad DESC, nombre ASC
+	`)
+	if err != nil {
+		return nil, err
+	}
+	for desgRows.Next() {
+		var vID, cantidad int
+		var nombre string
+		if err := desgRows.Scan(&vID, &nombre, &cantidad); err != nil {
+			desgRows.Close()
+			return nil, err
+		}
+		if vm, ok := vendedoresMap[vID]; ok {
+			desg := vm["productos_desglosados"].([]map[string]interface{})
+			desg = append(desg, map[string]interface{}{
+				"nombre":   nombre,
+				"cantidad": cantidad,
+			})
+			vm["productos_desglosados"] = desg
+		}
+	}
+	desgRows.Close()
 
 	dRows, err := ex.QueryContext(qCtx, `
 		SELECT v.vendedor_id, COALESCE(c.nombre, ''), v.payment_method, v.total
@@ -526,8 +575,9 @@ func (r *PostgresSaleRepository) GetVendorSummary(ctx context.Context, vendedorI
 
 	ex := execerFromContext(qCtx, r.db)
 	summary := &domain.VendorSummary{
-		ProductosVendidos: []domain.VendorProductCount{},
-		Deudores:          []domain.VendorDebtor{},
+		ProductosVendidos:    []domain.VendorProductCount{},
+		ProductosDesglosados: []domain.VendorProductCount{},
+		Deudores:             []domain.VendorDebtor{},
 	}
 
 	err := ex.QueryRowContext(qCtx, `
@@ -588,6 +638,40 @@ func (r *PostgresSaleRepository) GetVendorSummary(ctx context.Context, vendedorI
 		summary.ProductosVendidos = append(summary.ProductosVendidos, item)
 	}
 	pRows.Close()
+
+	desgRows, err := ex.QueryContext(qCtx, `
+		SELECT nombre, SUM(cantidad) AS cantidad FROM (
+			SELECT p.tipo_pizza AS nombre, SUM(dv.cantidad) AS cantidad
+			FROM detalle_ventas dv
+			JOIN productos p ON dv.producto_id = p.id
+			JOIN ventas v ON dv.venta_id = v.id
+			WHERE v.vendedor_id = $1 AND v.estado != 'cancelada' AND p.es_combo = FALSE
+			GROUP BY p.id, p.tipo_pizza
+			UNION ALL
+			SELECT pc.tipo_pizza AS nombre, SUM(dv.cantidad * cp.cantidad) AS cantidad
+			FROM detalle_ventas dv
+			JOIN productos p ON dv.producto_id = p.id
+			JOIN ventas v ON dv.venta_id = v.id
+			JOIN combo_productos cp ON p.id = cp.combo_id
+			JOIN productos pc ON cp.producto_id = pc.id
+			WHERE v.vendedor_id = $1 AND v.estado != 'cancelada' AND p.es_combo = TRUE
+			GROUP BY pc.id, pc.tipo_pizza
+		) desglose
+		GROUP BY nombre
+		ORDER BY cantidad DESC, nombre ASC
+	`, vendedorID)
+	if err != nil {
+		return nil, err
+	}
+	for desgRows.Next() {
+		var item domain.VendorProductCount
+		if err := desgRows.Scan(&item.Nombre, &item.Cantidad); err != nil {
+			desgRows.Close()
+			return nil, err
+		}
+		summary.ProductosDesglosados = append(summary.ProductosDesglosados, item)
+	}
+	desgRows.Close()
 
 	dRows, err := ex.QueryContext(qCtx, `
 		SELECT v.id, COALESCE(c.nombre, ''), v.payment_method, v.total

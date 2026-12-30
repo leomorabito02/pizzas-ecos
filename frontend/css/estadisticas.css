@@ -258,6 +258,7 @@ body {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
     gap: 16px;
+    align-items: end;
     margin-bottom: 24px;
     padding: 16px;
     background-color: var(--md-sys-color-surface-variant);
@@ -272,9 +273,18 @@ body {
 }
 
 .filter-item label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 20px;
+    line-height: 1.2;
     font-size: 12px;
     font-weight: 500;
     color: var(--md-sys-color-on-surface-variant);
+}
+
+.filter-item label .material-symbols-outlined {
+    font-size: 18px;
 }
 
 .filter-item select {
@@ -392,75 +402,195 @@ body {
 /* Vendedores Section Grid */
 .vendedores-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: 16px;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 20px;
+    align-items: start;
 }
 
 .vendedor-card {
     background-color: var(--md-sys-color-surface);
     border: 1px solid var(--md-sys-color-outline-variant);
     border-radius: 16px;
-    padding: 24px;
+    padding: 20px;
     display: flex;
     flex-direction: column;
+    gap: 14px;
+    box-shadow: var(--md-elevation-1);
 }
 
-.vendedor-card h3 {
-    font-size: 18px;
-    font-weight: 500;
-    color: var(--md-sys-color-on-surface);
-    margin-bottom: 16px;
-    padding-bottom: 8px;
+.vendedor-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 12px;
     border-bottom: 1px solid var(--md-sys-color-outline-variant);
 }
 
-.vendedor-stats-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
+.vendedor-card-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--md-sys-color-on-surface);
+    display: flex;
+    align-items: center;
     gap: 8px;
-    margin-bottom: 16px;
 }
 
-.vendedor-stat {
+.vendedor-sales-pill {
+    background: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+}
+
+.vendedor-section {
     display: flex;
     flex-direction: column;
-    padding: 8px;
+    gap: 8px;
+    padding: 12px;
     background-color: var(--md-sys-color-surface-variant);
-    border-radius: 8px;
+    border-radius: 12px;
 }
 
-.vendedor-stat-label {
-    font-size: 11px;
+.vendedor-section-combos {
+    background-color: rgba(103, 80, 164, 0.06);
+    border: 1px dashed var(--md-sys-color-outline-variant);
+}
+
+.vendedor-section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+
+.vendedor-section-title {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
     color: var(--md-sys-color-on-surface-variant);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.vendedor-section-badge {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background-color: var(--md-sys-color-surface);
+    color: var(--md-sys-color-primary);
+    border: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.vendedor-section-badge-combo {
+    color: #5e35b1;
+}
+
+.vendedor-product-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.vendedor-product-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px;
+    background-color: var(--md-sys-color-surface);
+    border-radius: 8px;
+    font-size: 13px;
+}
+
+.vendedor-product-name {
+    color: var(--md-sys-color-on-surface);
     font-weight: 500;
 }
 
-.vendedor-stat-value {
-    font-size: 15px;
+.vendedor-product-qty {
+    min-width: 28px;
+    text-align: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background-color: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
     font-weight: 700;
-    color: var(--md-sys-color-primary);
-    margin-top: 4px;
+    font-size: 13px;
+}
+
+.vendedor-combos-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.vendedor-combo-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background-color: var(--md-sys-color-surface);
+    border: 1px solid var(--md-sys-color-outline-variant);
+    font-size: 12px;
+    color: var(--md-sys-color-on-surface);
+}
+
+.vendedor-combo-qty {
+    color: #5e35b1;
+    font-weight: 700;
+}
+
+.vendedor-empty-note {
+    text-align: center;
+    font-size: 13px;
+    color: var(--md-sys-color-on-surface-variant);
+    padding: 6px 0;
+}
+
+.vendedor-finance-group {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
 }
 
 /* Seller Deudas & Pagos lists */
 .vendedor-desglose {
     border: 1px solid var(--md-sys-color-outline-variant);
     border-radius: 12px;
-    margin-bottom: 12px;
     overflow: hidden;
+}
+
+.vendedor-desglose-pago .desglose-total {
+    color: #2e7d32;
+}
+
+.vendedor-desglose-deuda .desglose-total {
+    color: var(--md-sys-color-error);
 }
 
 .desglose-header {
     display: flex;
     justify-content: space-between;
-    padding: 10px 14px;
+    padding: 8px 12px;
     background-color: var(--md-sys-color-surface-variant);
     border-bottom: 1px solid var(--md-sys-color-outline-variant);
 }
 
 .desglose-title {
     font-size: 12px;
-    font-weight: 500;
+    font-weight: 600;
     color: var(--md-sys-color-on-surface-variant);
     display: flex;
     align-items: center;
@@ -472,10 +602,10 @@ body {
 }
 
 .desglose-items {
-    padding: 8px 14px;
+    padding: 8px 12px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 4px;
 }
 
 .desglose-item {
@@ -500,32 +630,68 @@ body {
     align-items: center;
     background-color: var(--md-sys-color-primary-container);
     color: var(--md-sys-color-on-primary-container);
-    padding: 12px 14px;
-    border-radius: 8px;
-    margin-bottom: 16px;
+    padding: 10px 14px;
+    border-radius: 10px;
+}
+
+.vendedor-total-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.vendedor-total-value {
+    font-size: 16px;
+    font-weight: 700;
 }
 
 .vendedor-deudores {
     background-color: var(--md-sys-color-error-container);
     color: var(--md-sys-color-on-error-container);
-    padding: 12px;
+    padding: 10px 12px;
     border-radius: 12px;
+}
+
+.vendedor-deudores-summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+}
+
+.vendedor-deudores-summary::-webkit-details-marker {
+    display: none;
+}
+
+.vendedor-deudores-summary::after {
+    content: '▾';
+    margin-left: auto;
+    font-size: 14px;
+}
+
+.vendedor-deudores[open] .vendedor-deudores-summary::after {
+    content: '▴';
 }
 
 .deudores-list {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    margin-top: 8px;
+    margin-top: 10px;
 }
 
 .deuda-item-mobile {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    background-color: rgba(255, 255, 255, 0.4);
-    padding: 8px 12px;
-    border-radius: 6px;
+    background-color: rgba(255, 255, 255, 0.55);
+    padding: 8px 10px;
+    border-radius: 8px;
 }
 
 .deuda-info {
@@ -540,7 +706,7 @@ body {
 .deuda-metodo {
     font-size: 11px;
     color: var(--md-sys-color-on-error-container);
-    opacity: 0.8;
+    opacity: 0.85;
 }
 
 .deuda-monto {
@@ -551,11 +717,14 @@ body {
 .vendedor-pagado-completo {
     background-color: HSL(120, 40%, 90%);
     color: HSL(120, 60%, 25%);
-    padding: 10px;
-    border-radius: 8px;
-    text-align: center;
+    padding: 10px 12px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
     font-size: 13px;
-    font-weight: 500;
+    font-weight: 600;
 }
 
 /* Modals */

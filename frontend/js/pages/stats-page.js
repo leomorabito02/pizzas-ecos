@@ -182,23 +182,48 @@ export function initStatsPage(container = createAppContainer()) {
         filtrados.forEach((v) => {
             const cantidad = Math.round(v.cantidad || 0);
             const prods = v.productos_vendidos || [];
+            const desglose = v.productos_desglosados || [];
+            const totalItemsVendidos = prods.reduce((sum, p) => sum + (p.cantidad || 0), 0);
+            const totalUnidades = desglose.reduce((sum, p) => sum + (p.cantidad || 0), 0);
             const deudores = v.deudores || [];
 
-            const prodNodes = prods.length > 0
-                ? prods.map((p) => el('div', { className: 'vendedor-stat' }, [
-                    el('span', { className: 'vendedor-stat-label' }, [
-                        icon('local_pizza', { fontSize: '16px', verticalAlign: 'middle', marginRight: '4px' }),
-                        ` ${p.nombre}:`
+            const ventasSection = el('div', { className: 'vendedor-section' }, [
+                el('div', { className: 'vendedor-section-header' }, [
+                    el('span', { className: 'vendedor-section-title' }, [
+                        icon('inventory_2', { fontSize: '16px' }),
+                        ' Ventas'
                     ]),
-                    el('span', { className: 'vendedor-stat-value', text: String(p.cantidad) })
-                ]))
-                : [el('div', { className: 'vendedor-stat', style: { gridColumn: 'span 3', textAlign: 'center', color: '#999' }, text: 'Sin productos vendidos' })];
+                    el('span', { className: 'vendedor-section-badge', text: `${totalItemsVendidos} ítems` })
+                ]),
+                prods.length > 0
+                    ? el('div', { className: 'vendedor-product-list' }, prods.map((p) => el('div', { className: 'vendedor-product-row' }, [
+                        el('span', { className: 'vendedor-product-name', text: p.nombre }),
+                        el('span', { className: 'vendedor-product-qty', text: String(p.cantidad) })
+                    ])))
+                    : el('div', { className: 'vendedor-empty-note', text: 'Sin ventas registradas' })
+            ]);
+
+            const individualSection = desglose.length > 0
+                ? el('div', { className: 'vendedor-section' }, [
+                    el('div', { className: 'vendedor-section-header' }, [
+                        el('span', { className: 'vendedor-section-title' }, [
+                            icon('local_pizza', { fontSize: '16px' }),
+                            ' Productos individuales'
+                        ]),
+                        el('span', { className: 'vendedor-section-badge', text: `${totalUnidades} u.` })
+                    ]),
+                    el('div', { className: 'vendedor-product-list' }, desglose.map((p) => el('div', { className: 'vendedor-product-row' }, [
+                        el('span', { className: 'vendedor-product-name', text: p.nombre }),
+                        el('span', { className: 'vendedor-product-qty', text: String(p.cantidad) })
+                    ])))
+                ])
+                : null;
 
             const deudoresSection = deudores.length > 0
-                ? el('div', { className: 'vendedor-deudores' }, [
-                    el('h4', { style: { margin: '0 0 8px 0', fontSize: '14px', display: 'flex', alignItems: 'center', gap: '4px' } }, [
-                        icon('warning', { color: 'var(--md-sys-color-error)' }),
-                        ` Clientes que no pagaron (${deudores.length})`
+                ? el('details', { className: 'vendedor-deudores' }, [
+                    el('summary', { className: 'vendedor-deudores-summary' }, [
+                        icon('warning', { fontSize: '18px', color: 'var(--md-sys-color-error)' }),
+                        el('span', { text: `Clientes que no pagaron (${deudores.length})` })
                     ]),
                     el('div', { className: 'deudores-list' }, deudores.map((d) => {
                         const isEf = d.payment_method === 'efectivo';
@@ -209,7 +234,7 @@ export function initStatsPage(container = createAppContainer()) {
                             el('div', { className: 'deuda-info' }, [
                                 el('strong', { text: d.cliente || 'Sin cliente' }),
                                 el('span', { className: 'deuda-metodo', style: { display: 'flex', alignItems: 'center', gap: '4px' } }, [
-                                    icon(methodIcon, { fontSize: '16px' }),
+                                    icon(methodIcon, { fontSize: '15px' }),
                                     ` ${methodLabel}`
                                 ])
                             ]),
@@ -217,57 +242,45 @@ export function initStatsPage(container = createAppContainer()) {
                         ]);
                     }))
                 ])
-                : el('div', { className: 'vendedor-pagado-completo', style: { display: 'flex', alignItems: 'center', gap: '4px' } }, [
-                    icon('check_circle', { color: '#4CAF50' }),
+                : el('div', { className: 'vendedor-pagado-completo' }, [
+                    icon('check_circle', { fontSize: '18px', color: '#2e7d32' }),
                     ' Todos los clientes pagaron'
                 ]);
 
-            frag.appendChild(
-                el('div', { className: 'vendedor-card' }, [
-                    el('div', {
-                        style: {
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            marginBottom: '16px',
-                            borderBottom: '1px solid var(--md-sys-color-outline-variant)',
-                            paddingBottom: '12px'
-                        }
-                    }, [
-                        el('h3', { style: { margin: '0', fontSize: '18px', display: 'flex', alignItems: 'center', gap: '8px' } }, [
-                            icon('person'),
-                            ` ${v.nombre}`
-                        ]),
-                        el('div', {
-                            style: {
-                                background: 'var(--md-sys-color-primary-container)',
-                                color: 'var(--md-sys-color-on-primary-container)',
-                                padding: '4px 12px',
-                                borderRadius: '16px',
-                                fontWeight: '600',
-                                fontSize: '14px',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '6px'
-                            }
-                        }, [
-                            icon('receipt_long', { fontSize: '18px' }),
-                            `${cantidad} ${cantidad === 1 ? 'Venta' : 'Ventas'}`
-                        ])
+            const cardChildren = [
+                el('div', { className: 'vendedor-card-header' }, [
+                    el('h3', { className: 'vendedor-card-title' }, [
+                        icon('person'),
+                        ` ${v.nombre}`
                     ]),
-                    el('div', { className: 'vendedor-stats-grid', style: { gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))' } }, prodNodes),
-                    buildDesgloseBlock('vendedor-desglose-deuda', 'schedule', 'Monto sin pagar', v.deuda || 0, v.deuda_efectivo || 0, v.deuda_transferencia || 0),
-                    buildDesgloseBlock('vendedor-desglose-pago', 'check_circle', 'Monto pagado', v.pagado || 0, v.pagado_efectivo || 0, v.pagado_transferencia || 0),
+                    el('div', { className: 'vendedor-sales-pill' }, [
+                        icon('receipt_long', { fontSize: '16px' }),
+                        `${cantidad} ${cantidad === 1 ? 'Venta' : 'Ventas'}`
+                    ])
+                ]),
+                ventasSection
+            ];
+
+            if (individualSection) {
+                cardChildren.push(individualSection);
+            }
+
+            cardChildren.push(
+                el('div', { className: 'vendedor-finance-group' }, [
+                    buildDesgloseBlock('vendedor-desglose-pago', 'check_circle', 'Cobrado', v.pagado || 0, v.pagado_efectivo || 0, v.pagado_transferencia || 0),
+                    buildDesgloseBlock('vendedor-desglose-deuda', 'schedule', 'Pendiente', v.deuda || 0, v.deuda_efectivo || 0, v.deuda_transferencia || 0),
                     el('div', { className: 'vendedor-total' }, [
-                        el('span', { className: 'vendedor-stat-label' }, [
-                            icon('monetization_on', { fontSize: '16px', verticalAlign: 'middle', marginRight: '4px' }),
-                            ' Total vendedor:'
+                        el('span', { className: 'vendedor-total-label' }, [
+                            icon('monetization_on', { fontSize: '18px' }),
+                            ' Total vendedor'
                         ]),
-                        el('span', { className: 'vendedor-stat-value', text: `$${(v.total || 0).toFixed(2)}` })
-                    ]),
-                    deudoresSection
-                ])
+                        el('span', { className: 'vendedor-total-value', text: `$${(v.total || 0).toFixed(2)}` })
+                    ])
+                ]),
+                deudoresSection
             );
+
+            frag.appendChild(el('div', { className: 'vendedor-card' }, cardChildren));
         });
         vendedoresDetail.appendChild(frag);
     }
