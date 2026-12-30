@@ -276,7 +276,7 @@ func TestGzipMiddleware_CompressesWhenAccepted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("gzip.NewReader error: %v", err)
 	}
-	defer gr.Close()
+	defer func() { _ = gr.Close() }()
 	decoded, err := io.ReadAll(gr)
 	if err != nil || string(decoded) != `{"hello":"world","payload":"compressed_json_response"}` {
 		t.Errorf("decoded body = %q, err = %v", string(decoded), err)

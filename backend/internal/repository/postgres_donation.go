@@ -60,6 +60,32 @@ func (r *PostgresDonationRepository) Create(ctx context.Context, req *domain.Cre
 	return int(id), nil
 }
 
+func (r *PostgresDonationRepository) scanDonationRow(rows *sql.Rows) (domain.Donacion, error) {
+	var d domain.Donacion
+	var encNombre, encTel string
+	if err := rows.Scan(&d.ID, &encNombre, &encTel, &d.Monto, &d.PaymentMethod, &d.Estado, &d.CreatedAt); err != nil {
+		return d, err
+	}
+	d.Nombre = "Anónimo"
+	if encNombre != "" {
+		if dec, err := r.crypto.Decrypt(encNombre); err == nil {
+			d.Nombre = dec
+		} else {
+			d.Nombre = encNombre
+		}
+	}
+	if encTel != "" {
+		if decTel, err := r.crypto.Decrypt(encTel); err == nil {
+			var tel int
+			_, _ = fmt.Sscanf(decTel, "%d", &tel)
+			if tel > 0 {
+				d.Telefono = &tel
+			}
+		}
+	}
+	return d, nil
+}
+
 func (r *PostgresDonationRepository) List(ctx context.Context, limit, offset int) ([]domain.Donacion, error) {
 	qCtx, cancel := withQueryTimeout(ctx, r.timeout)
 	defer cancel()
@@ -78,32 +104,13 @@ func (r *PostgresDonationRepository) List(ctx context.Context, limit, offset int
 		}
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	list := []domain.Donacion{}
 	for rows.Next() {
-		var d domain.Donacion
-		var encNombre, encTel string
-		if err := rows.Scan(&d.ID, &encNombre, &encTel, &d.Monto, &d.PaymentMethod, &d.Estado, &d.CreatedAt); err != nil {
+		d, err := r.scanDonationRow(rows)
+		if err != nil {
 			return nil, err
-		}
-		if encNombre != "" {
-			if dec, err := r.crypto.Decrypt(encNombre); err == nil {
-				d.Nombre = dec
-			} else {
-				d.Nombre = encNombre
-			}
-		} else {
-			d.Nombre = "Anónimo"
-		}
-		if encTel != "" {
-			if decTel, err := r.crypto.Decrypt(encTel); err == nil {
-				var tel int
-				_, _ = fmt.Sscanf(decTel, "%d", &tel)
-				if tel > 0 {
-					d.Telefono = &tel
-				}
-			}
 		}
 		list = append(list, d)
 	}

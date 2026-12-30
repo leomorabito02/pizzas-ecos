@@ -78,11 +78,13 @@ func (c *UserController) Create(w http.ResponseWriter, r *http.Request) {
 	domain.WriteSuccess(w, http.StatusCreated, map[string]interface{}{"id": userID}, "Usuario creado exitosamente")
 }
 
+const errInvalidUserID = "ID de usuario inválido"
+
 // Update handles PUT /api/v1/usuarios/{id}.
 func (c *UserController) Update(w http.ResponseWriter, r *http.Request) {
 	id, ok := parsePathID(r, "id")
 	if !ok {
-		domain.WriteError(w, domain.APIErrBadRequest, "ID de usuario inválido")
+		domain.WriteError(w, domain.APIErrBadRequest, errInvalidUserID)
 		return
 	}
 
@@ -120,7 +122,7 @@ func (c *UserController) Update(w http.ResponseWriter, r *http.Request) {
 func (c *UserController) SetStatus(w http.ResponseWriter, r *http.Request) {
 	id, ok := parsePathID(r, "id")
 	if !ok {
-		domain.WriteError(w, domain.APIErrBadRequest, "ID de usuario inválido")
+		domain.WriteError(w, domain.APIErrBadRequest, errInvalidUserID)
 		return
 	}
 
@@ -149,7 +151,7 @@ func (c *UserController) SetStatus(w http.ResponseWriter, r *http.Request) {
 func (c *UserController) Delete(w http.ResponseWriter, r *http.Request) {
 	id, ok := parsePathID(r, "id")
 	if !ok {
-		domain.WriteError(w, domain.APIErrBadRequest, "ID de usuario inválido")
+		domain.WriteError(w, domain.APIErrBadRequest, errInvalidUserID)
 		return
 	}
 

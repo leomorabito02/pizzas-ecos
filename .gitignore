@@ -41,6 +41,11 @@ package-lock.json
 # Coverage y test results
 frontend/coverage/
 frontend/junit.xml
+backend/coverage.out
+backend/coverage.html
+backend/golangci-lint-report.xml
+.scannerwork/
+**/.scannerwork/
 
 # Documentos temporales
 CAMBIOS_*.md

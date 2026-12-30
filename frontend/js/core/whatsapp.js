@@ -44,6 +44,42 @@ function formatPaymentMethod(method) {
     return map[normalized] || normalized;
 }
 
+function buildOrderItemLines(items) {
+    if (!Array.isArray(items) || items.length === 0) return [];
+    const lines = ['', '*Resumen de tu pedido:*'];
+    items.forEach((item) => {
+        const name = item.nombre || item.tipo_pizza || item.tipo || 'Producto';
+        const qty = item.cantidad || 1;
+        const subtotal = typeof item.total === 'number'
+            ? item.total
+            : (Number(item.precio) || 0) * qty;
+        const pricePart = subtotal > 0 ? ` (${formatCurrency(subtotal)})` : '';
+        lines.push(`• ${qty}x ${name}${pricePart}`);
+    });
+    return lines;
+}
+
+function computeOrderTotal(total, items) {
+    if (typeof total === 'number') return total;
+    if (!Array.isArray(items)) return 0;
+    return items.reduce((sum, it) => sum + (Number(it.total) || 0), 0);
+}
+
+function buildPaymentDetailLines(computedTotal, isUnpaid, paymentMethod, estado) {
+    const details = [];
+    if (computedTotal > 0) {
+        const label = isUnpaid ? '*Monto a pagar:*' : '*Total:*';
+        details.push(`${label} ${formatCurrency(computedTotal)}`);
+    }
+    if (paymentMethod) {
+        details.push(`*Método de pago:* ${formatPaymentMethod(paymentMethod)}`);
+    }
+    if (estado) {
+        details.push(`*Estado:* ${formatEstado(estado)}`);
+    }
+    return details.length > 0 ? ['', ...details] : [];
+}
+
 /**
  * Builds a structured WhatsApp confirmation message including order items, total, payment info,
  * delivery details, and payment reminder ONLY when estado === 'sin_pagar'.
@@ -65,44 +101,16 @@ export function buildWhatsAppMessage({
     const cleanCliente = String(cliente || '').trim();
 
     const greeting = cleanCliente ? `¡Hola *${cleanCliente}*! 👋` : '¡Hola! 👋';
+    const computedTotal = computeOrderTotal(total, items);
+
     const lines = [
         greeting,
-        'Gracias por ayudar al grupo Ecos de Esperanza a irse de misión!'
+        'Gracias por ayudar al grupo Ecos de Esperanza a irse de misión!',
+        ...buildOrderItemLines(items),
+        ...buildPaymentDetailLines(computedTotal, isUnpaid, paymentMethod, estado),
+        ''
     ];
 
-    if (Array.isArray(items) && items.length > 0) {
-        lines.push('', '*Resumen de tu pedido:*');
-        items.forEach((item) => {
-            const name = item.nombre || item.tipo_pizza || item.tipo || 'Producto';
-            const qty = item.cantidad || 1;
-            const subtotal = typeof item.total === 'number'
-                ? item.total
-                : (Number(item.precio) || 0) * qty;
-            const pricePart = subtotal > 0 ? ` (${formatCurrency(subtotal)})` : '';
-            lines.push(`• ${qty}x ${name}${pricePart}`);
-        });
-    }
-
-    const computedTotal = typeof total === 'number'
-        ? total
-        : (Array.isArray(items) ? items.reduce((sum, it) => sum + (Number(it.total) || 0), 0) : 0);
-
-    const paymentDetails = [];
-    if (computedTotal > 0) {
-        const label = isUnpaid ? '*Monto a pagar:*' : '*Total:*';
-        paymentDetails.push(`${label} ${formatCurrency(computedTotal)}`);
-    }
-    if (paymentMethod) {
-        paymentDetails.push(`*Método de pago:* ${formatPaymentMethod(paymentMethod)}`);
-    }
-    if (estado) {
-        paymentDetails.push(`*Estado:* ${formatEstado(estado)}`);
-    }
-    if (paymentDetails.length > 0) {
-        lines.push('', ...paymentDetails);
-    }
-
-    lines.push('');
     if (isRetiro) {
         lines.push(`Podés retirar tu pedido el día *${fecha}* en *${lugar}*.`);
         if (isUnpaid) {

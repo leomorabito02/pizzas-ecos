@@ -95,6 +95,42 @@ func migrateVendedores(db *sql.DB, cryptoSvc *security.CryptoService) {
 	log.Printf("  Vendedores migrados: %d", len(pending))
 }
 
+type clienteMigRow struct {
+	id       int
+	nombre   string
+	telefono string
+}
+
+func migrateClienteRow(db *sql.DB, cryptoSvc *security.CryptoService, r clienteMigRow) {
+	encNombre, err := cryptoSvc.Encrypt(r.nombre)
+	if err != nil {
+		log.Fatalf("❌ Encrypt nombre cliente %d: %v", r.id, err)
+	}
+	hash := cryptoSvc.HMACField(r.nombre)
+
+	trimTel := strings.TrimSpace(r.telefono)
+	if trimTel != "" && trimTel != "0" {
+		encTel, err := cryptoSvc.Encrypt(trimTel)
+		if err != nil {
+			log.Fatalf("❌ Encrypt telefono cliente %d: %v", r.id, err)
+		}
+		if _, err := db.Exec(
+			"UPDATE clientes SET nombre = $1, nombre_hash = $2, telefono = $3 WHERE id = $4",
+			encNombre, hash, encTel, r.id,
+		); err != nil {
+			log.Fatalf("❌ Update cliente %d: %v", r.id, err)
+		}
+	} else {
+		if _, err := db.Exec(
+			"UPDATE clientes SET nombre = $1, nombre_hash = $2 WHERE id = $3",
+			encNombre, hash, r.id,
+		); err != nil {
+			log.Fatalf("❌ Update cliente %d: %v", r.id, err)
+		}
+	}
+	log.Printf("  [ok] cliente %d (%s)", r.id, r.nombre)
+}
+
 // migrateClientes encripta nombres y teléfonos de clientes.
 func migrateClientes(db *sql.DB, cryptoSvc *security.CryptoService) {
 	log.Println("→ Migrando clientes...")
@@ -102,16 +138,11 @@ func migrateClientes(db *sql.DB, cryptoSvc *security.CryptoService) {
 	if err != nil {
 		log.Fatalf("❌ Query clientes: %v", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
-	type row struct {
-		id       int
-		nombre   string
-		telefono string
-	}
-	var pending []row
+	var pending []clienteMigRow
 	for rows.Next() {
-		var r row
+		var r clienteMigRow
 		if err := rows.Scan(&r.id, &r.nombre, &r.telefono); err != nil {
 			log.Fatalf("❌ Scan cliente: %v", err)
 		}
@@ -121,36 +152,10 @@ func migrateClientes(db *sql.DB, cryptoSvc *security.CryptoService) {
 		}
 		pending = append(pending, r)
 	}
-	rows.Close()
+	_ = rows.Close()
 
 	for _, r := range pending {
-		encNombre, err := cryptoSvc.Encrypt(r.nombre)
-		if err != nil {
-			log.Fatalf("❌ Encrypt nombre cliente %d: %v", r.id, err)
-		}
-		hash := cryptoSvc.HMACField(r.nombre)
-
-		trimTel := strings.TrimSpace(r.telefono)
-		if trimTel != "" && trimTel != "0" {
-			encTel, err := cryptoSvc.Encrypt(trimTel)
-			if err != nil {
-				log.Fatalf("❌ Encrypt telefono cliente %d: %v", r.id, err)
-			}
-			if _, err := db.Exec(
-				"UPDATE clientes SET nombre = $1, nombre_hash = $2, telefono = $3 WHERE id = $4",
-				encNombre, hash, encTel, r.id,
-			); err != nil {
-				log.Fatalf("❌ Update cliente %d: %v", r.id, err)
-			}
-		} else {
-			if _, err := db.Exec(
-				"UPDATE clientes SET nombre = $1, nombre_hash = $2 WHERE id = $3",
-				encNombre, hash, r.id,
-			); err != nil {
-				log.Fatalf("❌ Update cliente %d: %v", r.id, err)
-			}
-		}
-		log.Printf("  [ok] cliente %d (%s)", r.id, r.nombre)
+		migrateClienteRow(db, cryptoSvc, r)
 	}
 	log.Printf("  Clientes migrados: %d", len(pending))
 }

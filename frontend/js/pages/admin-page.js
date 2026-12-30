@@ -4,6 +4,93 @@ import { validateProductInput, validateUserInput, validateVendorInput } from '..
 import { buildWhatsAppMessage } from '../core/whatsapp.js';
 import { renderTableBlockSkeleton } from '../ui/skeletons.js';
 
+function formatDateTime(iso) {
+    if (!iso) return 'Nunca';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '-';
+    return d.toLocaleString('es-AR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+    });
+}
+
+function getAuditActionVariant(accion) {
+    if (!accion) return 'neutral';
+    if (accion.includes('DELETE') || accion === 'LOGIN_FAILED' || accion === 'CLEAR_DATABASE') return 'danger';
+    if (accion.includes('CREATE') || accion === 'LOGIN_SUCCESS') return 'success';
+    return 'info';
+}
+
+function formatAuditDetailValue(val) {
+    if (val === true) return 'Sí';
+    if (val === false) return 'No';
+    if (typeof val === 'object') return JSON.stringify(val);
+    return String(val);
+}
+
+function getAuditResultBadge(resultado) {
+    if (resultado === 'error') {
+        return { className: 'status-badge status-inactive', text: 'Error' };
+    }
+    if (resultado === 'blocked') {
+        return { className: 'status-badge audit-warning', text: 'Bloqueado' };
+    }
+    return { className: 'status-badge status-active', text: 'OK' };
+}
+
+function clearInlineFormError(errorDiv) {
+    if (errorDiv) {
+        errorDiv.classList.remove('show');
+        errorDiv.textContent = '';
+    }
+}
+
+function buildUserTableRow(u, currentUser) {
+    const isSelf = currentUser && u.id === currentUser.id;
+    const isActive = u.activo !== false;
+    const isSuper = u.rol === 'superadmin';
+    const actions = [
+        el('button', { type: 'button', className: 'btn-small btn-edit', dataset: { action: 'edit-user', id: u.id }, text: 'Editar' })
+    ];
+    if (!isSelf) {
+        actions.push(
+            el('button', {
+                type: 'button',
+                className: `btn-small btn-toggle-status ${isActive ? 'is-active' : 'is-inactive'}`,
+                dataset: { action: 'toggle-user-status', id: u.id, active: String(!isActive) },
+                text: isActive ? 'Desactivar' : 'Activar'
+            }),
+            el('button', { type: 'button', className: 'btn-small btn-delete', dataset: { action: 'delete-user', id: u.id }, text: 'Eliminar' })
+        );
+    }
+
+    return el('tr', { className: isActive ? '' : 'user-row-inactive' }, [
+        el('td', { dataset: { label: 'Usuario' } }, [
+            el('span', {}, [
+                el('strong', { text: u.username }),
+                isSelf ? el('span', { className: 'self-tag', text: ' (Vos)' }) : ''
+            ])
+        ]),
+        el('td', { dataset: { label: 'Rol' } }, [
+            el('span', {
+                className: `role-badge ${isSuper ? 'role-superadmin' : 'role-admin'}`,
+                text: isSuper ? 'Superadmin' : 'Admin'
+            })
+        ]),
+        el('td', { dataset: { label: 'Estado' } }, [
+            el('span', {
+                className: `status-badge ${isActive ? 'status-active' : 'status-inactive'}`,
+                text: isActive ? 'Activo' : 'Inactivo'
+            })
+        ]),
+        el('td', { dataset: { label: 'Último ingreso' }, text: formatDateTime(u.last_login_at) }),
+        el('td', { dataset: { label: 'Acciones' } }, [el('div', { className: 'table-actions' }, actions)])
+    ]);
+}
+
 export function initAdminPage(container = createAppContainer()) {
     const { api, auth } = container;
 
@@ -76,12 +163,12 @@ export function initAdminPage(container = createAppContainer()) {
         const titleEl = document.getElementById('sectionTitle');
         if (titleEl) titleEl.textContent = titles[section] || 'Dashboard';
 
-        if (section === 'productos') loadProductos();
-        if (section === 'vendedores') loadVendedores();
-        if (section === 'donaciones') loadDonaciones();
-        if (section === 'usuarios') loadUsuarios();
-        if (section === 'auditoria') loadAuditLogs();
-        if (section === 'configuracion') loadEventConfig();
+        if (section === 'productos') void loadProductos();
+        if (section === 'vendedores') void loadVendedores();
+        if (section === 'donaciones') void loadDonaciones();
+        if (section === 'usuarios') void loadUsuarios();
+        if (section === 'auditoria') void loadAuditLogs();
+        if (section === 'configuracion') void loadEventConfig();
     }
 
     function updateConfigPreviews() {
@@ -226,7 +313,7 @@ export function initAdminPage(container = createAppContainer()) {
                 .filter((p) => !p.es_combo)
                 .map((p) => el('option', {
                     value: p.id,
-                    selected: p.id === parseInt(productoId, 10),
+                    selected: p.id === Number.parseInt(productoId, 10),
                     text: p.tipo_pizza
                 }))
         ]);
@@ -262,8 +349,8 @@ export function initAdminPage(container = createAppContainer()) {
         const qtys = document.querySelectorAll(`.${formType}-comp-qty`);
         const list = [];
         for (let i = 0; i < selects.length; i++) {
-            const prodId = parseInt(selects[i].value, 10);
-            const qty = parseInt(qtys[i]?.value, 10);
+            const prodId = Number.parseInt(selects[i].value, 10);
+            const qty = Number.parseInt(qtys[i]?.value, 10);
             if (prodId > 0 && qty > 0) {
                 list.push({ producto_id: prodId, cantidad: qty });
             }
@@ -305,11 +392,12 @@ export function initAdminPage(container = createAppContainer()) {
         } catch (err) {
             clearChildren(containerEl);
             containerEl.appendChild(el('p', { className: 'no-data', text: 'Error cargando productos' }));
+            showError(err.message || 'Error al cargar productos');
         }
     }
 
     function openEditProductModal(productId) {
-        const prod = state.productosCache.find((p) => p.id === parseInt(productId, 10));
+        const prod = state.productosCache.find((p) => p.id === Number.parseInt(productId, 10));
         if (!prod) return;
 
         document.getElementById('editProductId').value = String(prod.id);
@@ -438,26 +526,13 @@ export function initAdminPage(container = createAppContainer()) {
             await api.donations.delete(id);
             showSuccess('Donación eliminada exitosamente');
             await loadDonaciones(true);
-            loadDashboard();
+            void loadDashboard();
         } catch (err) {
             showError(err.message || 'Error al eliminar donación');
         }
     }
 
     // ---- Users (canonical REST /api/v1/usuarios — superadmin only) ----
-
-    function formatDateTime(iso) {
-        if (!iso) return 'Nunca';
-        const d = new Date(iso);
-        if (Number.isNaN(d.getTime())) return '-';
-        return d.toLocaleString('es-AR', {
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit'
-        });
-    }
 
     async function loadUsuarios() {
         const containerEl = document.getElementById('usuariosTableContainer');
@@ -474,48 +549,7 @@ export function initAdminPage(container = createAppContainer()) {
                 return;
             }
 
-            const tbody = el('tbody', {}, usuarios.map((u) => {
-                const isSelf = state.currentUser && u.id === state.currentUser.id;
-                const isActive = u.activo !== false;
-                const isSuper = u.rol === 'superadmin';
-                const actions = [
-                    el('button', { type: 'button', className: 'btn-small btn-edit', dataset: { action: 'edit-user', id: u.id }, text: 'Editar' })
-                ];
-                if (!isSelf) {
-                    actions.push(
-                        el('button', {
-                            type: 'button',
-                            className: `btn-small btn-toggle-status ${isActive ? 'is-active' : 'is-inactive'}`,
-                            dataset: { action: 'toggle-user-status', id: u.id, active: String(!isActive) },
-                            text: isActive ? 'Desactivar' : 'Activar'
-                        }),
-                        el('button', { type: 'button', className: 'btn-small btn-delete', dataset: { action: 'delete-user', id: u.id }, text: 'Eliminar' })
-                    );
-                }
-
-                return el('tr', { className: isActive ? '' : 'user-row-inactive' }, [
-                    el('td', { dataset: { label: 'Usuario' } }, [
-                        el('span', {}, [
-                            el('strong', { text: u.username }),
-                            isSelf ? el('span', { className: 'self-tag', text: ' (Vos)' }) : ''
-                        ])
-                    ]),
-                    el('td', { dataset: { label: 'Rol' } }, [
-                        el('span', {
-                            className: `role-badge ${isSuper ? 'role-superadmin' : 'role-admin'}`,
-                            text: isSuper ? 'Superadmin' : 'Admin'
-                        })
-                    ]),
-                    el('td', { dataset: { label: 'Estado' } }, [
-                        el('span', {
-                            className: `status-badge ${isActive ? 'status-active' : 'status-inactive'}`,
-                            text: isActive ? 'Activo' : 'Inactivo'
-                        })
-                    ]),
-                    el('td', { dataset: { label: 'Último ingreso' }, text: formatDateTime(u.last_login_at) }),
-                    el('td', { dataset: { label: 'Acciones' } }, [el('div', { className: 'table-actions' }, actions)])
-                ]);
-            }));
+            const tbody = el('tbody', {}, usuarios.map((u) => buildUserTableRow(u, state.currentUser)));
 
             containerEl.appendChild(el('table', { className: 'admin-table users-table' }, [
                 el('thead', {}, [el('tr', {}, ['Usuario', 'Rol', 'Estado', 'Último ingreso', 'Acciones'].map((h) => el('th', { text: h })))]),
@@ -529,7 +563,7 @@ export function initAdminPage(container = createAppContainer()) {
     }
 
     function openEditUserModal(id) {
-        const user = state.usuariosCache.find((u) => u.id === parseInt(id, 10));
+        const user = state.usuariosCache.find((u) => u.id === Number.parseInt(id, 10));
         if (!user) return;
         const idInput = document.getElementById('editUsuarioId');
         idInput.value = String(user.id);
@@ -593,13 +627,6 @@ export function initAdminPage(container = createAppContainer()) {
         CLEAR_DATABASE: 'Limpiar BD'
     };
 
-    function getAuditActionVariant(accion) {
-        if (!accion) return 'neutral';
-        if (accion.includes('DELETE') || accion === 'LOGIN_FAILED' || accion === 'CLEAR_DATABASE') return 'danger';
-        if (accion.includes('CREATE') || accion === 'LOGIN_SUCCESS') return 'success';
-        return 'info';
-    }
-
     const AUDIT_DETAIL_KEY_LABELS = {
         estado: 'Estado',
         payment_method: 'Pago',
@@ -622,13 +649,6 @@ export function initAdminPage(container = createAppContainer()) {
         mensaje_cierre: 'Mensaje cierre'
     };
 
-    function formatAuditDetailValue(val) {
-        if (val === true) return 'Sí';
-        if (val === false) return 'No';
-        if (typeof val === 'object') return JSON.stringify(val);
-        return String(val);
-    }
-
     function renderAuditDetails(detalles) {
         if (!detalles || typeof detalles !== 'object') {
             return el('span', { className: 'audit-detail-empty', text: '-' });
@@ -646,16 +666,6 @@ export function initAdminPage(container = createAppContainer()) {
                 formatAuditDetailValue(val)
             ]);
         }));
-    }
-
-    function getAuditResultBadge(resultado) {
-        if (resultado === 'error') {
-            return { className: 'status-badge status-inactive', text: 'Error' };
-        }
-        if (resultado === 'blocked') {
-            return { className: 'status-badge audit-warning', text: 'Bloqueado' };
-        }
-        return { className: 'status-badge status-active', text: 'OK' };
     }
 
     function updateAuditPaginationUI() {
@@ -735,7 +745,7 @@ export function initAdminPage(container = createAppContainer()) {
 
     // ---- Bind all event listeners once ----
 
-    function bindEventListeners() {
+    function bindNavigationAndLogout() {
         document.querySelectorAll('.menu-link').forEach((link) => {
             link.addEventListener('click', (e) => {
                 e.preventDefault();
@@ -757,8 +767,9 @@ export function initAdminPage(container = createAppContainer()) {
         document.getElementById('cancelLogout')?.addEventListener('click', closeLogout);
         document.getElementById('confirmLogout')?.addEventListener('click', () => auth.logout());
         logoutModal?.addEventListener('click', (e) => { if (e.target === logoutModal) closeLogout(); });
+    }
 
-        // Delete product modal
+    function bindDeleteModals() {
         const closeDelProd = () => { deleteProductModal?.classList.add('hidden'); state.productIdToDelete = null; };
         document.getElementById('closeDeleteProductModal')?.addEventListener('click', closeDelProd);
         document.getElementById('cancelDeleteProduct')?.addEventListener('click', closeDelProd);
@@ -775,7 +786,6 @@ export function initAdminPage(container = createAppContainer()) {
             }
         });
 
-        // Delete vendor modal
         const closeDelVend = () => { deleteVendedorModal?.classList.add('hidden'); state.vendedorIdToDelete = null; };
         document.getElementById('closeDeleteVendedorModal')?.addEventListener('click', closeDelVend);
         document.getElementById('cancelDeleteVendedor')?.addEventListener('click', closeDelVend);
@@ -792,15 +802,26 @@ export function initAdminPage(container = createAppContainer()) {
             }
         });
 
-        // Edit modals close
         document.getElementById('closeModalProducto')?.addEventListener('click', closeEditProductModal);
         document.getElementById('cancelModalProducto')?.addEventListener('click', closeEditProductModal);
         document.getElementById('closeModalVendedor')?.addEventListener('click', closeEditVendorModal);
         document.getElementById('cancelModalVendedor')?.addEventListener('click', closeEditVendorModal);
         document.getElementById('closeEditUsuarioModal')?.addEventListener('click', closeEditUserModal);
         document.getElementById('cancelEditUsuario')?.addEventListener('click', closeEditUserModal);
+    }
 
-        // Delegated action buttons & combo component row removal
+    function bindActionDelegation() {
+        const actionHandlers = {
+            'edit-product': (id) => openEditProductModal(id),
+            'delete-product': (id) => { state.productIdToDelete = id; deleteProductModal?.classList.remove('hidden'); },
+            'edit-vendor': (id, btn) => openEditVendorModal(id, btn.dataset.name || ''),
+            'delete-vendor': (id) => { state.vendedorIdToDelete = id; deleteVendedorModal?.classList.remove('hidden'); },
+            'edit-user': (id) => openEditUserModal(id),
+            'toggle-user-status': (id, btn) => toggleUserStatus(id, btn.dataset.active === 'true'),
+            'delete-user': (id) => deleteUser(id),
+            'delete-donation': (id) => deleteDonation(id)
+        };
+
         document.addEventListener('click', (e) => {
             const removeComp = e.target.closest('.btn-remove-component');
             if (removeComp) {
@@ -809,48 +830,41 @@ export function initAdminPage(container = createAppContainer()) {
             }
             const btn = e.target.closest('[data-action]');
             if (!btn) return;
-            const action = btn.dataset.action;
-            const id = btn.dataset.id;
-            if (action === 'edit-product') openEditProductModal(id);
-            else if (action === 'delete-product') { state.productIdToDelete = id; deleteProductModal?.classList.remove('hidden'); }
-            else if (action === 'edit-vendor') openEditVendorModal(id, btn.dataset.name || '');
-            else if (action === 'delete-vendor') { state.vendedorIdToDelete = id; deleteVendedorModal?.classList.remove('hidden'); }
-            else if (action === 'edit-user') openEditUserModal(id);
-            else if (action === 'toggle-user-status') toggleUserStatus(id, btn.dataset.active === 'true');
-            else if (action === 'delete-user') deleteUser(id);
-            else if (action === 'delete-donation') deleteDonation(id);
+            const handler = actionHandlers[btn.dataset.action];
+            if (handler) handler(btn.dataset.id, btn);
         });
+    }
 
-        // Combo toggles
-        document.getElementById('newProductEsCombo')?.addEventListener('change', (e) => {
-            const box = document.getElementById('newProductComponentesContainer');
-            box?.classList.toggle('hidden', !e.target.checked);
-            if (e.target.checked && document.getElementById('newProductComponentesList')?.children.length === 0) {
-                addComponenteRow('new');
-            }
-        });
+    function readProductFormPayload(prefix, includeActivo) {
+        const esCombo = Boolean(document.getElementById(`${prefix}ProductEsCombo`)?.checked);
+        const mode = prefix === 'new' ? 'new' : 'edit';
+        return {
+            tipo_pizza: (document.getElementById(`${prefix}ProductName`)?.value || '').trim(),
+            descripcion: (document.getElementById(`${prefix}ProductDesc`)?.value || '').trim(),
+            precio: Number.parseFloat(document.getElementById(`${prefix}ProductPrice`)?.value),
+            ...(includeActivo ? { activo: true } : {}),
+            es_combo: esCombo,
+            componentes: esCombo ? readComboComponents(mode) : []
+        };
+    }
+
+    function bindComboAndProductForms() {
+        const bindComboToggle = (checkboxId, boxId, listId, mode) => {
+            document.getElementById(checkboxId)?.addEventListener('change', (e) => {
+                document.getElementById(boxId)?.classList.toggle('hidden', !e.target.checked);
+                if (e.target.checked && document.getElementById(listId)?.children.length === 0) {
+                    addComponenteRow(mode);
+                }
+            });
+        };
+        bindComboToggle('newProductEsCombo', 'newProductComponentesContainer', 'newProductComponentesList', 'new');
+        bindComboToggle('editProductEsCombo', 'editProductComponentesContainer', 'editProductComponentesList', 'edit');
         document.getElementById('btnAddComponenteNew')?.addEventListener('click', () => addComponenteRow('new'));
-
-        document.getElementById('editProductEsCombo')?.addEventListener('change', (e) => {
-            const box = document.getElementById('editProductComponentesContainer');
-            box?.classList.toggle('hidden', !e.target.checked);
-            if (e.target.checked && document.getElementById('editProductComponentesList')?.children.length === 0) {
-                addComponenteRow('edit');
-            }
-        });
         document.getElementById('btnAddComponenteEdit')?.addEventListener('click', () => addComponenteRow('edit'));
 
-        // Forms
         document.getElementById('productForm')?.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const esCombo = Boolean(document.getElementById('newProductEsCombo')?.checked);
-            const payload = {
-                tipo_pizza: (document.getElementById('newProductName')?.value || '').trim(),
-                descripcion: (document.getElementById('newProductDesc')?.value || '').trim(),
-                precio: parseFloat(document.getElementById('newProductPrice')?.value),
-                es_combo: esCombo,
-                componentes: esCombo ? readComboComponents('new') : []
-            };
+            const payload = readProductFormPayload('new', false);
             const errMsg = validateProductInput(payload);
             if (errMsg) { showError(errMsg); return; }
             try {
@@ -868,15 +882,7 @@ export function initAdminPage(container = createAppContainer()) {
         document.getElementById('editProductForm')?.addEventListener('submit', async (e) => {
             e.preventDefault();
             const id = document.getElementById('editProductId')?.value;
-            const esCombo = Boolean(document.getElementById('editProductEsCombo')?.checked);
-            const payload = {
-                tipo_pizza: (document.getElementById('editProductName')?.value || '').trim(),
-                descripcion: (document.getElementById('editProductDesc')?.value || '').trim(),
-                precio: parseFloat(document.getElementById('editProductPrice')?.value),
-                activo: true,
-                es_combo: esCombo,
-                componentes: esCombo ? readComboComponents('edit') : []
-            };
+            const payload = readProductFormPayload('edit', true);
             const errMsg = validateProductInput(payload);
             if (errMsg) { showError(errMsg); return; }
             try {
@@ -888,7 +894,17 @@ export function initAdminPage(container = createAppContainer()) {
                 showError(err.message || 'Error actualizando producto');
             }
         });
+    }
 
+    function showInlineFormError(errorDiv, msg) {
+        if (errorDiv) {
+            errorDiv.textContent = msg;
+            errorDiv.classList.add('show');
+        }
+        showError(msg);
+    }
+
+    function bindVendorForms() {
         document.getElementById('vendedorForm')?.addEventListener('submit', async (e) => {
             e.preventDefault();
             const nombre = (document.getElementById('newVendedorName')?.value || '').trim();
@@ -919,33 +935,31 @@ export function initAdminPage(container = createAppContainer()) {
                 showError(err.message || 'Error actualizando vendedor');
             }
         });
+    }
 
+    function bindCreateUserForm() {
         document.getElementById('usuarioForm')?.addEventListener('submit', async (e) => {
             e.preventDefault();
             const username = (document.getElementById('newUsuarioUsername')?.value || '').trim();
             const password = document.getElementById('newUsuarioPassword')?.value || '';
             const rol = document.getElementById('newUsuarioRol')?.value || 'admin';
             const errorDiv = document.getElementById('usuarioFormError');
-            if (errorDiv) { errorDiv.classList.remove('show'); errorDiv.textContent = ''; }
+            clearInlineFormError(errorDiv);
 
             const errMsg = validateUserInput({ username, password, requirePassword: true });
-            if (errMsg) {
-                if (errorDiv) { errorDiv.textContent = errMsg; errorDiv.classList.add('show'); }
-                showError(errMsg);
-                return;
-            }
+            if (errMsg) { showInlineFormError(errorDiv, errMsg); return; }
             try {
                 await api.users.create({ username, password, rol });
                 e.target.reset();
                 showSuccess('Administrador creado exitosamente');
                 await loadUsuarios();
             } catch (err) {
-                const msg = err.message || 'Error al crear administrador';
-                if (errorDiv) { errorDiv.textContent = msg; errorDiv.classList.add('show'); }
-                showError(msg);
+                showInlineFormError(errorDiv, err.message || 'Error al crear administrador');
             }
         });
+    }
 
+    function bindEditUserForm() {
         document.getElementById('editUsuarioForm')?.addEventListener('submit', async (e) => {
             e.preventDefault();
             const idInput = document.getElementById('editUsuarioId');
@@ -954,50 +968,43 @@ export function initAdminPage(container = createAppContainer()) {
             const password = document.getElementById('editUsuarioPassword')?.value || '';
             const rol = document.getElementById('editUsuarioRol')?.value || idInput?.dataset.rol || 'admin';
             const errorDiv = document.getElementById('editUsuarioError');
-            if (errorDiv) { errorDiv.classList.remove('show'); errorDiv.textContent = ''; }
+            clearInlineFormError(errorDiv);
 
             const errMsg = validateUserInput({ username, password, requirePassword: false });
-            if (errMsg) {
-                if (errorDiv) { errorDiv.textContent = errMsg; errorDiv.classList.add('show'); }
-                showError(errMsg);
-                return;
-            }
-            const payload = { username, rol, ...(password ? { password } : {}) };
+            if (errMsg) { showInlineFormError(errorDiv, errMsg); return; }
             try {
-                await api.users.update(id, payload);
+                await api.users.update(id, { username, rol, ...(password ? { password } : {}) });
                 closeEditUserModal();
                 showSuccess('Administrador actualizado exitosamente');
                 await loadUsuarios();
             } catch (err) {
-                const msg = err.message || 'Error al actualizar administrador';
-                if (errorDiv) { errorDiv.textContent = msg; errorDiv.classList.add('show'); }
-                showError(msg);
+                showInlineFormError(errorDiv, err.message || 'Error al actualizar administrador');
             }
         });
+    }
 
-        // Audit log filters & pagination
-        document.getElementById('auditFilterAccion')?.addEventListener('change', () => {
-            state.auditPage = 1;
-            loadAuditLogs();
-        });
-        document.getElementById('auditFilterEntidad')?.addEventListener('change', () => {
-            state.auditPage = 1;
-            loadAuditLogs();
-        });
-        document.getElementById('btnRefreshAudit')?.addEventListener('click', () => loadAuditLogs());
+    function bindUserForms() {
+        bindCreateUserForm();
+        bindEditUserForm();
+    }
+
+    function bindAuditControls() {
+        document.getElementById('auditFilterAccion')?.addEventListener('change', () => { state.auditPage = 1; void loadAuditLogs(); });
+        document.getElementById('auditFilterEntidad')?.addEventListener('change', () => { state.auditPage = 1; void loadAuditLogs(); });
+        document.getElementById('btnRefreshAudit')?.addEventListener('click', () => { void loadAuditLogs(); });
         document.getElementById('btnPrevAuditPage')?.addEventListener('click', () => {
-            if (state.auditPage > 1) {
-                state.auditPage--;
-                loadAuditLogs();
-            }
+            if (state.auditPage <= 1) return;
+            state.auditPage -= 1;
+            void loadAuditLogs();
         });
         document.getElementById('btnNextAuditPage')?.addEventListener('click', () => {
-            if ((state.auditLogs || []).length === state.auditLimit) {
-                state.auditPage++;
-                loadAuditLogs();
-            }
+            if ((state.auditLogs || []).length !== state.auditLimit) return;
+            state.auditPage += 1;
+            void loadAuditLogs();
         });
+    }
 
+    function bindOperationalToggles() {
         const toggleBindings = [
             { inputId: 'toggleVentasHabilitadas', badgeId: 'badgeVentasHabilitadas', field: 'ventas_habilitadas', label: 'Carga de nuevas ventas' },
             { inputId: 'toggleEdicionVentas', badgeId: 'badgeEdicionVentas', field: 'edicion_ventas_habilitada', label: 'Edición de ventas y entregas' },
@@ -1021,7 +1028,9 @@ export function initAdminPage(container = createAppContainer()) {
                 }
             });
         });
+    }
 
+    function bindEventConfigForms() {
         document.getElementById('closureMessageForm')?.addEventListener('submit', async (e) => {
             e.preventDefault();
             const mensaje_cierre = (document.getElementById('configMensajeCierre')?.value || '').trim();
@@ -1052,7 +1061,9 @@ export function initAdminPage(container = createAppContainer()) {
                 showError(err.message || 'Error guardando configuración');
             }
         });
+    }
 
+    function bindClearDatabaseControl() {
         document.getElementById('clearDatabaseBtn')?.addEventListener('click', async () => {
             if (!window.confirm('⚠️ ADVERTENCIA: Esto eliminará TODOS los datos operativos (ventas, detalles, clientes, vendedores y productos) manteniendo los usuarios.\n\n¿Estás seguro?')) return;
             if (!window.confirm('Esta es la última advertencia. Esta acción NO SE PUEDE DESHACER.\n\n¿Realmente quieres continuar?')) return;
@@ -1064,6 +1075,23 @@ export function initAdminPage(container = createAppContainer()) {
                 showError(err.message || 'Error al limpiar la base de datos');
             }
         });
+    }
+
+    function bindConfigAndDangerControls() {
+        bindOperationalToggles();
+        bindEventConfigForms();
+        bindClearDatabaseControl();
+    }
+
+    function bindEventListeners() {
+        bindNavigationAndLogout();
+        bindDeleteModals();
+        bindActionDelegation();
+        bindComboAndProductForms();
+        bindVendorForms();
+        bindUserForms();
+        bindAuditControls();
+        bindConfigAndDangerControls();
     }
 
     async function bootstrap() {
@@ -1095,7 +1123,7 @@ export function initAdminPage(container = createAppContainer()) {
         await loadDashboard();
     }
 
-    bootstrap();
+    void bootstrap();
     return { state, loadDashboard };
 }
 

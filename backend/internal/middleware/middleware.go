@@ -185,6 +185,29 @@ func LoggingMiddleware(trustedProxies []netip.Prefix) func(http.Handler) http.Ha
 	}
 }
 
+func extractAuthToken(r *http.Request) (tokenStr string, usedCookie bool, errMsg string) {
+	if authHeader := strings.TrimSpace(r.Header.Get("Authorization")); authHeader != "" {
+		parts := strings.SplitN(authHeader, " ", 2)
+		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || strings.TrimSpace(parts[1]) == "" {
+			return "", false, "Formato de token inválido"
+		}
+		return strings.TrimSpace(parts[1]), false, ""
+	}
+	if c, err := r.Cookie(AuthCookieName); err == nil && strings.TrimSpace(c.Value) != "" {
+		return strings.TrimSpace(c.Value), true, ""
+	}
+	return "", false, "Token requerido para esta acción"
+}
+
+func validateDoubleSubmitCSRF(r *http.Request) bool {
+	csrfCookie, err := r.Cookie(CSRFCookieName)
+	csrfHeader := strings.TrimSpace(r.Header.Get(CSRFHeaderName))
+	if err != nil || csrfCookie.Value == "" || csrfHeader == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(csrfCookie.Value), []byte(csrfHeader)) == 1
+}
+
 // AuthMiddleware verifies JWT from Authorization Bearer header or HttpOnly auth_token cookie.
 // When authenticated via cookie on state-changing methods, it enforces Double-Submit Cookie CSRF validation.
 func AuthMiddleware(jwtManager *security.JWTManager) func(http.Handler) http.Handler {
@@ -195,22 +218,9 @@ func AuthMiddleware(jwtManager *security.JWTManager) func(http.Handler) http.Han
 				return
 			}
 
-			var tokenStr string
-			usedCookie := false
-
-			authHeader := strings.TrimSpace(r.Header.Get("Authorization"))
-			if authHeader != "" {
-				parts := strings.SplitN(authHeader, " ", 2)
-				if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || strings.TrimSpace(parts[1]) == "" {
-					domain.WriteError(w, domain.APIErrUnauthorized, "Formato de token inválido")
-					return
-				}
-				tokenStr = strings.TrimSpace(parts[1])
-			} else if c, err := r.Cookie(AuthCookieName); err == nil && strings.TrimSpace(c.Value) != "" {
-				tokenStr = strings.TrimSpace(c.Value)
-				usedCookie = true
-			} else {
-				domain.WriteError(w, domain.APIErrUnauthorized, "Token requerido para esta acción")
+			tokenStr, usedCookie, errMsg := extractAuthToken(r)
+			if errMsg != "" {
+				domain.WriteError(w, domain.APIErrUnauthorized, errMsg)
 				return
 			}
 
@@ -220,14 +230,9 @@ func AuthMiddleware(jwtManager *security.JWTManager) func(http.Handler) http.Han
 				return
 			}
 
-			if usedCookie && isStateChangingMethod(r.Method) {
-				csrfCookie, err := r.Cookie(CSRFCookieName)
-				csrfHeader := strings.TrimSpace(r.Header.Get(CSRFHeaderName))
-				if err != nil || csrfCookie.Value == "" || csrfHeader == "" ||
-					subtle.ConstantTimeCompare([]byte(csrfCookie.Value), []byte(csrfHeader)) != 1 {
-					domain.WriteError(w, domain.APIErrForbidden, "Token CSRF inválido o faltante")
-					return
-				}
+			if usedCookie && isStateChangingMethod(r.Method) && !validateDoubleSubmitCSRF(r) {
+				domain.WriteError(w, domain.APIErrForbidden, "Token CSRF inválido o faltante")
+				return
 			}
 
 			ctx := context.WithValue(r.Context(), authUserKey, claims)
@@ -245,22 +250,26 @@ func isStateChangingMethod(method string) bool {
 	}
 }
 
+func extractOptionalToken(r *http.Request) string {
+	if authHeader := strings.TrimSpace(r.Header.Get("Authorization")); authHeader != "" {
+		parts := strings.SplitN(authHeader, " ", 2)
+		if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
+			return strings.TrimSpace(parts[1])
+		}
+		return ""
+	}
+	if c, err := r.Cookie(AuthCookieName); err == nil {
+		return strings.TrimSpace(c.Value)
+	}
+	return ""
+}
+
 // OptionalAuthMiddleware parses a valid JWT from Bearer header or HttpOnly cookie if present,
 // attaching claims to context without rejecting unauthenticated requests.
 func OptionalAuthMiddleware(jwtManager *security.JWTManager) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			var tokenStr string
-			if authHeader := strings.TrimSpace(r.Header.Get("Authorization")); authHeader != "" {
-				parts := strings.SplitN(authHeader, " ", 2)
-				if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
-					tokenStr = strings.TrimSpace(parts[1])
-				}
-			} else if c, err := r.Cookie(AuthCookieName); err == nil {
-				tokenStr = strings.TrimSpace(c.Value)
-			}
-
-			if tokenStr != "" {
+			if tokenStr := extractOptionalToken(r); tokenStr != "" {
 				if claims, err := jwtManager.Parse(tokenStr); err == nil {
 					r = r.WithContext(context.WithValue(r.Context(), authUserKey, claims))
 				}
@@ -273,6 +282,23 @@ func OptionalAuthMiddleware(jwtManager *security.JWTManager) func(http.Handler) 
 // ActiveUserChecker verifies that an authenticated user still exists and is active.
 type ActiveUserChecker interface {
 	IsActive(ctx context.Context, userID int) (bool, error)
+}
+
+func ensureActiveUser(w http.ResponseWriter, r *http.Request, checker ActiveUserChecker, userID int) bool {
+	if userID <= 0 {
+		return true
+	}
+	active, err := checker.IsActive(r.Context(), userID)
+	if err != nil {
+		logger.Error("ActiveUserMiddleware check failed", "AUTH_STATUS_ERROR", map[string]interface{}{"user_id": userID, "error": err.Error()})
+		domain.WriteError(w, domain.APIErrServerError, "Error verificando sesión")
+		return false
+	}
+	if !active {
+		domain.WriteError(w, domain.APIErrUnauthorized, "Sesión revocada o cuenta desactivada")
+		return false
+	}
+	return true
 }
 
 // ActiveUserMiddleware immediately rejects requests whose JWT belongs to a deactivated or deleted user.
@@ -288,17 +314,8 @@ func ActiveUserMiddleware(checker ActiveUserChecker) func(http.Handler) http.Han
 				domain.WriteError(w, domain.APIErrUnauthorized, "Autenticación requerida")
 				return
 			}
-			if claims.UserID > 0 {
-				active, err := checker.IsActive(r.Context(), claims.UserID)
-				if err != nil {
-					logger.Error("ActiveUserMiddleware check failed", "AUTH_STATUS_ERROR", map[string]interface{}{"user_id": claims.UserID, "error": err.Error()})
-					domain.WriteError(w, domain.APIErrServerError, "Error verificando sesión")
-					return
-				}
-				if !active {
-					domain.WriteError(w, domain.APIErrUnauthorized, "Sesión revocada o cuenta desactivada")
-					return
-				}
+			if !ensureActiveUser(w, r, checker, claims.UserID) {
+				return
 			}
 			next.ServeHTTP(w, r)
 		})

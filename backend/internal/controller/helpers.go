@@ -95,11 +95,32 @@ func (a *AuditRecorder) Record(r *http.Request, action, entity, entityID string,
 		}
 	}
 
-	a.RecordWithActor(r, userID, username, rol, action, entity, entityID, details, result)
+	a.RecordWithActor(r, AuditActorEvent{
+		UserID:   userID,
+		Username: username,
+		Rol:      rol,
+		Action:   action,
+		Entity:   entity,
+		EntityID: entityID,
+		Details:  details,
+		Result:   result,
+	})
+}
+
+// AuditActorEvent groups actor and event metadata for explicit audit logging.
+type AuditActorEvent struct {
+	UserID   *int
+	Username string
+	Rol      string
+	Action   string
+	Entity   string
+	EntityID string
+	Details  map[string]interface{}
+	Result   string
 }
 
 // RecordWithActor stores an audit log with explicit actor metadata (used for login/public flows).
-func (a *AuditRecorder) RecordWithActor(r *http.Request, userID *int, username, rol, action, entity, entityID string, details map[string]interface{}, result string) {
+func (a *AuditRecorder) RecordWithActor(r *http.Request, ev AuditActorEvent) {
 	if a == nil || a.auditService == nil {
 		return
 	}
@@ -110,16 +131,16 @@ func (a *AuditRecorder) RecordWithActor(r *http.Request, userID *int, username, 
 	}
 
 	a.auditService.Record(r.Context(), &domain.AuditLog{
-		UsuarioID: userID,
-		Username:  username,
-		Rol:       rol,
-		Accion:    action,
-		Entidad:   entity,
-		EntidadID: entityID,
-		Detalles:  details,
+		UsuarioID: ev.UserID,
+		Username:  ev.Username,
+		Rol:       ev.Rol,
+		Accion:    ev.Action,
+		Entidad:   ev.Entity,
+		EntidadID: ev.EntityID,
+		Detalles:  ev.Details,
 		IP:        middleware.ExtractClientIP(r, a.trustedProxies),
 		UserAgent: ua,
-		Resultado: result,
+		Resultado: ev.Result,
 	})
 }
 

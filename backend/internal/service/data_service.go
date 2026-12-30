@@ -88,6 +88,42 @@ func (s *dataService) GetInitialData(ctx context.Context) (*domain.DataResponse,
 	return resp, err
 }
 
+func (s *dataService) fetchVendors(ctx context.Context) ([]domain.Vendedor, error) {
+	if cached, ok := s.cache.GetVendors(); ok {
+		return cached, nil
+	}
+	v, err := s.vendorRepo.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listing vendors: %w", err)
+	}
+	s.cache.SetVendors(v)
+	return v, nil
+}
+
+func (s *dataService) fetchProducts(ctx context.Context) ([]domain.Producto, error) {
+	if cached, ok := s.cache.GetProducts(); ok {
+		return cached, nil
+	}
+	p, err := s.productRepo.ListActive(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listing products: %w", err)
+	}
+	s.cache.SetProducts(p)
+	return p, nil
+}
+
+func (s *dataService) fetchEventConfig(ctx context.Context) (domain.EventConfig, error) {
+	if cached, ok := s.cache.GetConfig(); ok {
+		return cached, nil
+	}
+	cfg, err := s.configRepo.GetEventConfig(ctx)
+	if err != nil {
+		return domain.EventConfig{}, fmt.Errorf("getting event config: %w", err)
+	}
+	s.cache.SetConfig(cfg)
+	return cfg, nil
+}
+
 func (s *dataService) getInitialDataOnce(ctx context.Context) (*domain.DataResponse, error) {
 	qCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -113,16 +149,8 @@ func (s *dataService) getInitialDataOnce(ctx context.Context) (*domain.DataRespo
 	wg.Add(3)
 	go func() {
 		defer wg.Done()
-		if cached, ok := s.cache.GetVendors(); ok {
-			vendedores = cached
-			return
-		}
-		v, err := s.vendorRepo.List(qCtx)
-		if err != nil {
-			setErr(fmt.Errorf("listing vendors: %w", err))
-			return
-		}
-		s.cache.SetVendors(v)
+		v, err := s.fetchVendors(qCtx)
+		setErr(err)
 		vendedores = v
 	}()
 	go func() {
@@ -136,16 +164,8 @@ func (s *dataService) getInitialDataOnce(ctx context.Context) (*domain.DataRespo
 	}()
 	go func() {
 		defer wg.Done()
-		if cached, ok := s.cache.GetProducts(); ok {
-			productos = cached
-			return
-		}
-		p, err := s.productRepo.ListActive(qCtx)
-		if err != nil {
-			setErr(fmt.Errorf("listing products: %w", err))
-			return
-		}
-		s.cache.SetProducts(p)
+		p, err := s.fetchProducts(qCtx)
+		setErr(err)
 		productos = p
 	}()
 
@@ -153,16 +173,8 @@ func (s *dataService) getInitialDataOnce(ctx context.Context) (*domain.DataRespo
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if cached, ok := s.cache.GetConfig(); ok {
-				eventCfg = cached
-				return
-			}
-			cfg, err := s.configRepo.GetEventConfig(qCtx)
-			if err != nil {
-				setErr(fmt.Errorf("getting event config: %w", err))
-				return
-			}
-			s.cache.SetConfig(cfg)
+			cfg, err := s.fetchEventConfig(qCtx)
+			setErr(err)
 			eventCfg = cfg
 		}()
 	}

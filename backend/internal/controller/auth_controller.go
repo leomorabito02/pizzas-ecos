@@ -58,9 +58,13 @@ func (c *AuthController) Login(w http.ResponseWriter, r *http.Request) {
 			reason = "account_disabled"
 		}
 		logger.Warn("Login failed", map[string]interface{}{"reason": reason})
-		c.audit.RecordWithActor(r, nil, req.Username, "", "LOGIN_FAILED", "auth", "", map[string]interface{}{
-			"reason": reason,
-		}, "error")
+		c.audit.RecordWithActor(r, AuditActorEvent{
+			Username: req.Username,
+			Action:   "LOGIN_FAILED",
+			Entity:   "auth",
+			Details:  map[string]interface{}{"reason": reason},
+			Result:   "error",
+		})
 		writeServiceError(w, err, "Error de autenticación")
 		return
 	}
@@ -86,7 +90,15 @@ func (c *AuthController) Login(w http.ResponseWriter, r *http.Request) {
 	})
 
 	uid := resp.User.ID
-	c.audit.RecordWithActor(r, &uid, resp.User.Username, resp.User.Rol, "LOGIN_SUCCESS", "auth", strconv.Itoa(uid), nil, "ok")
+	c.audit.RecordWithActor(r, AuditActorEvent{
+		UserID:   &uid,
+		Username: resp.User.Username,
+		Rol:      resp.User.Rol,
+		Action:   "LOGIN_SUCCESS",
+		Entity:   "auth",
+		EntityID: strconv.Itoa(uid),
+		Result:   "ok",
+	})
 	logger.Info("Login succeeded", map[string]interface{}{"user_id": resp.User.ID, "rol": resp.User.Rol})
 	domain.WriteSuccess(w, http.StatusOK, resp, "Autenticado")
 }
@@ -133,7 +145,15 @@ func (c *AuthController) Me(w http.ResponseWriter, r *http.Request) {
 func (c *AuthController) Logout(w http.ResponseWriter, r *http.Request) {
 	if claims, ok := middleware.AuthUserFromContext(r.Context()); ok {
 		uid := claims.UserID
-		c.audit.RecordWithActor(r, &uid, claims.Username, claims.Rol, "LOGOUT", "auth", strconv.Itoa(uid), nil, "ok")
+		c.audit.RecordWithActor(r, AuditActorEvent{
+			UserID:   &uid,
+			Username: claims.Username,
+			Rol:      claims.Rol,
+			Action:   "LOGOUT",
+			Entity:   "auth",
+			EntityID: strconv.Itoa(uid),
+			Result:   "ok",
+		})
 	}
 	c.clearSessionCookies(w, r)
 	domain.WriteSuccess(w, http.StatusOK, map[string]interface{}{"logged_out": true}, "Sesión cerrada")

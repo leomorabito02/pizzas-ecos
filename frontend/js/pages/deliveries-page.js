@@ -21,6 +21,14 @@ function normalizeText(value) {
         .trim();
 }
 
+function matchesSearchFilter(v, normQ, cleanQ) {
+    if (!normQ) return true;
+    return normalizeText(v.cliente).includes(normQ) ||
+        normalizeText(v.vendedor).includes(normQ) ||
+        (v.telefono_cliente ? String(v.telefono_cliente).includes(cleanQ) : false) ||
+        String(v.id) === cleanQ;
+}
+
 export function initDeliveriesPage(container = createAppContainer()) {
     const { api, auth } = container;
 
@@ -75,39 +83,31 @@ export function initDeliveriesPage(container = createAppContainer()) {
         setText('countTodas', state.allSales.length);
     }
 
+    function matchesEstadoFilter(v) {
+        if (state.estadoFilter === 'pendientes') return v.estado !== 'entregada';
+        if (state.estadoFilter === 'sin_pagar') return !v.estado || v.estado === 'sin_pagar';
+        if (state.estadoFilter === 'pagada') return v.estado === 'pagada';
+        if (state.estadoFilter === 'entregada') return v.estado === 'entregada';
+        return true;
+    }
+
+    function matchesEntregaFilter(v) {
+        if (state.tipoEntregaFilter === 'retiro') return v.tipo_entrega === 'retiro';
+        if (state.tipoEntregaFilter === 'delivery') {
+            return !v.tipo_entrega || v.tipo_entrega === 'delivery' || v.tipo_entrega === 'envio';
+        }
+        return true;
+    }
+
     function getFilteredSales() {
         const normQ = normalizeText(state.searchTerm);
         const cleanQ = normQ.replace(/^#/, '');
 
-        return state.allSales.filter((v) => {
-            // Status filter
-            if (state.estadoFilter === 'pendientes' && v.estado === 'entregada') return false;
-            if (state.estadoFilter === 'sin_pagar' && v.estado && v.estado !== 'sin_pagar') return false;
-            if (state.estadoFilter === 'pagada' && v.estado !== 'pagada') return false;
-            if (state.estadoFilter === 'entregada' && v.estado !== 'entregada') return false;
-
-            // Delivery type filter
-            if (state.tipoEntregaFilter === 'retiro' && v.tipo_entrega !== 'retiro') return false;
-            if (
-                state.tipoEntregaFilter === 'delivery' &&
-                v.tipo_entrega !== 'delivery' &&
-                v.tipo_entrega !== 'envio' &&
-                Boolean(v.tipo_entrega)
-            ) {
-                return false;
-            }
-
-            // Instant search by customer, vendor, phone, or #ID
-            if (normQ) {
-                const matchCliente = normalizeText(v.cliente).includes(normQ);
-                const matchVendedor = normalizeText(v.vendedor).includes(normQ);
-                const matchTel = v.telefono_cliente ? String(v.telefono_cliente).includes(cleanQ) : false;
-                const matchId = String(v.id) === cleanQ;
-                if (!matchCliente && !matchVendedor && !matchTel && !matchId) return false;
-            }
-
-            return true;
-        });
+        return state.allSales.filter((v) => (
+            matchesEstadoFilter(v) &&
+            matchesEntregaFilter(v) &&
+            matchesSearchFilter(v, normQ, cleanQ)
+        ));
     }
 
     function formatItemLabel(it) {
@@ -173,6 +173,46 @@ export function initDeliveriesPage(container = createAppContainer()) {
         ]);
     }
 
+    function buildDeliveryCard(v) {
+        const estado = v.estado || 'sin_pagar';
+        const estadoClass = estado.replace('_', '-');
+        const isRetiro = v.tipo_entrega === 'retiro';
+        const isEfectivo = v.payment_method === 'efectivo';
+        const items = Array.isArray(v.items) ? v.items : [];
+        const itemPills = items.length > 0
+            ? items.map((it) => el('span', { className: 'delivery-item-pill', text: `${it.cantidad}× ${formatItemLabel(it)}` }))
+            : [el('span', { className: 'delivery-item-pill', text: 'Sin productos' })];
+
+        return el('article', { className: `delivery-card delivery-card-${estadoClass}` }, [
+            el('div', { className: 'delivery-card-top' }, [
+                el('div', { className: 'delivery-customer-block' }, [
+                    el('div', { className: 'delivery-customer-name' }, [
+                        el('strong', { text: v.cliente || 'Sin cliente' }),
+                        el('span', { className: 'delivery-sale-id', text: `#${v.id}` })
+                    ]),
+                    el('div', { className: 'delivery-vendor-line' }, [
+                        icon('person', { fontSize: '15px' }),
+                        el('span', { text: `Vendedor: ${v.vendedor || '-'}` })
+                    ])
+                ]),
+                el('span', { className: `estado-badge ${estadoClass}`, text: formatEstado(estado) })
+            ]),
+            el('div', { className: 'delivery-items-list' }, itemPills),
+            el('div', { className: 'delivery-meta-strip' }, [
+                el('span', { className: 'delivery-meta-chip' }, [
+                    icon(isRetiro ? 'storefront' : 'local_shipping', { fontSize: '16px' }),
+                    isRetiro ? ' Retiro' : ' Delivery'
+                ]),
+                el('span', { className: 'delivery-meta-chip' }, [
+                    icon(isEfectivo ? 'payments' : 'account_balance', { fontSize: '16px' }),
+                    isEfectivo ? ' Efectivo' : ' Transferencia'
+                ]),
+                el('strong', { className: 'delivery-card-total', text: formatCurrency(parseArgentinoFloat(v.total)) })
+            ]),
+            buildActionBar(v)
+        ]);
+    }
+
     function renderDeliveries() {
         if (!listEl) return;
         clearChildren(listEl);
@@ -200,51 +240,7 @@ export function initDeliveriesPage(container = createAppContainer()) {
         }
 
         const frag = document.createDocumentFragment();
-        filtered.forEach((v) => {
-            const estado = v.estado || 'sin_pagar';
-            const estadoClass = estado.replace('_', '-');
-            const isRetiro = v.tipo_entrega === 'retiro';
-            const isEfectivo = v.payment_method === 'efectivo';
-            const items = Array.isArray(v.items) ? v.items : [];
-
-            frag.appendChild(
-                el('article', { className: `delivery-card delivery-card-${estadoClass}` }, [
-                    el('div', { className: 'delivery-card-top' }, [
-                        el('div', { className: 'delivery-customer-block' }, [
-                            el('div', { className: 'delivery-customer-name' }, [
-                                el('strong', { text: v.cliente || 'Sin cliente' }),
-                                el('span', { className: 'delivery-sale-id', text: `#${v.id}` })
-                            ]),
-                            el('div', { className: 'delivery-vendor-line' }, [
-                                icon('person', { fontSize: '15px' }),
-                                el('span', { text: `Vendedor: ${v.vendedor || '-'}` })
-                            ])
-                        ]),
-                        el('span', { className: `estado-badge ${estadoClass}`, text: formatEstado(estado) })
-                    ]),
-                    el('div', { className: 'delivery-items-list' }, items.length > 0
-                        ? items.map((it) => el('span', {
-                            className: 'delivery-item-pill',
-                            text: `${it.cantidad}× ${formatItemLabel(it)}`
-                        }))
-                        : [el('span', { className: 'delivery-item-pill', text: 'Sin productos' })]
-                    ),
-                    el('div', { className: 'delivery-meta-strip' }, [
-                        el('span', { className: 'delivery-meta-chip' }, [
-                            icon(isRetiro ? 'storefront' : 'local_shipping', { fontSize: '16px' }),
-                            isRetiro ? ' Retiro' : ' Delivery'
-                        ]),
-                        el('span', { className: 'delivery-meta-chip' }, [
-                            icon(isEfectivo ? 'payments' : 'account_balance', { fontSize: '16px' }),
-                            isEfectivo ? ' Efectivo' : ' Transferencia'
-                        ]),
-                        el('strong', { className: 'delivery-card-total', text: formatCurrency(parseArgentinoFloat(v.total)) })
-                    ]),
-                    buildActionBar(v)
-                ])
-            );
-        });
-
+        filtered.forEach((v) => frag.appendChild(buildDeliveryCard(v)));
         listEl.appendChild(frag);
     }
 
@@ -383,20 +379,20 @@ export function initDeliveriesPage(container = createAppContainer()) {
         renderDeliveries();
     });
 
-    refreshBtn?.addEventListener('click', () => loadDeliveries({ bypassCache: true }));
+    refreshBtn?.addEventListener('click', () => { void loadDeliveries({ bypassCache: true }); });
 
     listEl?.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-delivery-action]');
         if (!btn) return;
-        const saleId = parseInt(btn.dataset.saleId, 10);
+        const saleId = Number.parseInt(btn.dataset.saleId, 10);
         const nextEstado = btn.dataset.deliveryAction;
         if (saleId > 0 && nextEstado) {
-            handleQuickStatusUpdate(saleId, nextEstado);
+            void handleQuickStatusUpdate(saleId, nextEstado);
         }
     });
 
     preventActiveNavReload();
-    loadDeliveries();
+    void loadDeliveries();
 
     return { state, loadDeliveries };
 }

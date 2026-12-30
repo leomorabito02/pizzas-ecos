@@ -42,7 +42,7 @@ func (r *PostgresAdminRepository) ClearOperationalData(ctx context.Context) erro
 	// Also clear donations if the table has been created
 	if _, err := ex.ExecContext(qCtx, "DELETE FROM donaciones"); err != nil {
 		var pqErr *pq.Error
-		if !(errors.As(err, &pqErr) && string(pqErr.Code) == pgUndefinedTableCode) {
+		if !errors.As(err, &pqErr) || string(pqErr.Code) != pgUndefinedTableCode {
 			return err
 		}
 	}

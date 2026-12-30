@@ -43,6 +43,30 @@ func (r *PostgresCustomerRepository) phoneHash(phone int) string {
 	return r.crypto.HMACField(strconv.Itoa(phone))
 }
 
+func (r *PostgresCustomerRepository) decryptCustomerFields(encNombre, encTel string) (string, int) {
+	nombre := strings.TrimSpace(encNombre)
+	if decNombre, err := r.crypto.Decrypt(encNombre); err == nil {
+		nombre = strings.TrimSpace(decNombre)
+	}
+	var tel int
+	if encTel != "" {
+		if decTel, err := r.crypto.Decrypt(encTel); err == nil {
+			_, _ = fmt.Sscanf(decTel, "%d", &tel)
+		}
+	}
+	return nombre, tel
+}
+
+func sortClientes(list []domain.Cliente) {
+	sort.Slice(list, func(i, j int) bool {
+		li, lj := strings.ToLower(list[i].Nombre), strings.ToLower(list[j].Nombre)
+		if li != lj {
+			return li < lj
+		}
+		return list[i].Telefono < list[j].Telefono
+	})
+}
+
 func (r *PostgresCustomerRepository) GetByVendor(ctx context.Context) (map[string][]domain.Cliente, error) {
 	qCtx, cancel := withQueryTimeout(ctx, r.timeout)
 	defer cancel()
@@ -74,7 +98,7 @@ func (r *PostgresCustomerRepository) GetByVendor(ctx context.Context) (map[strin
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	for rows.Next() {
 		var encVendedor, encNombre, encTel string
@@ -83,24 +107,11 @@ func (r *PostgresCustomerRepository) GetByVendor(ctx context.Context) (map[strin
 			return nil, err
 		}
 
-		var vendedor string
+		vendedor := encVendedor
 		if decVendedor, err := r.crypto.Decrypt(encVendedor); err == nil {
 			vendedor = decVendedor
-		} else {
-			vendedor = encVendedor
 		}
-		if decNombre, err := r.crypto.Decrypt(encNombre); err == nil {
-			cliente.Nombre = strings.TrimSpace(decNombre)
-		} else {
-			cliente.Nombre = strings.TrimSpace(encNombre)
-		}
-		if encTel != "" {
-			if decTel, err := r.crypto.Decrypt(encTel); err == nil {
-				var tel int
-				_, _ = fmt.Sscanf(decTel, "%d", &tel)
-				cliente.Telefono = tel
-			}
-		}
+		cliente.Nombre, cliente.Telefono = r.decryptCustomerFields(encNombre, encTel)
 		result[vendedor] = append(result[vendedor], cliente)
 	}
 	if err := rows.Err(); err != nil {
@@ -108,13 +119,7 @@ func (r *PostgresCustomerRepository) GetByVendor(ctx context.Context) (map[strin
 	}
 
 	for vName, list := range result {
-		sort.Slice(list, func(i, j int) bool {
-			li, lj := strings.ToLower(list[i].Nombre), strings.ToLower(list[j].Nombre)
-			if li != lj {
-				return li < lj
-			}
-			return list[i].Telefono < list[j].Telefono
-		})
+		sortClientes(list)
 		result[vName] = list
 	}
 	return result, nil
@@ -142,7 +147,7 @@ func (r *PostgresCustomerRepository) GetByVendorID(ctx context.Context, vendedor
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	clientes := []domain.Cliente{}
 	for rows.Next() {
@@ -151,32 +156,57 @@ func (r *PostgresCustomerRepository) GetByVendorID(ctx context.Context, vendedor
 		if err := rows.Scan(&cliente.ID, &encNombre, &encTel); err != nil {
 			return nil, err
 		}
-		if decNombre, err := r.crypto.Decrypt(encNombre); err == nil {
-			cliente.Nombre = strings.TrimSpace(decNombre)
-		} else {
-			cliente.Nombre = strings.TrimSpace(encNombre)
-		}
-		if encTel != "" {
-			if decTel, err := r.crypto.Decrypt(encTel); err == nil {
-				var tel int
-				_, _ = fmt.Sscanf(decTel, "%d", &tel)
-				cliente.Telefono = tel
-			}
-		}
+		cliente.Nombre, cliente.Telefono = r.decryptCustomerFields(encNombre, encTel)
 		clientes = append(clientes, cliente)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 
-	sort.Slice(clientes, func(i, j int) bool {
-		li, lj := strings.ToLower(clientes[i].Nombre), strings.ToLower(clientes[j].Nombre)
-		if li != lj {
-			return li < lj
-		}
-		return clientes[i].Telefono < clientes[j].Telefono
-	})
+	sortClientes(clientes)
 	return clientes, nil
+}
+
+type customerCandidate struct {
+	id        int
+	encTel    string
+	phoneHash string
+}
+
+func lookupCustomerLegacy(ctx context.Context, ex DBTX, nameHash string) (int, bool, error) {
+	var legacyID int
+	err := ex.QueryRowContext(ctx, `SELECT id FROM clientes WHERE nombre_hash = $1`, nameHash).Scan(&legacyID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	return legacyID, true, nil
+}
+
+func (r *PostgresCustomerRepository) matchCustomerCandidate(
+	ctx context.Context, ex DBTX, c customerCandidate, phone int, targetPhoneHash string,
+) bool {
+	if c.phoneHash == targetPhoneHash {
+		// Legacy row check: if targetPhoneHash is empty and row actually has an encrypted phone, skip it
+		return targetPhoneHash != "" || c.encTel == ""
+	}
+	// Lazy backfill for pre-migration rows that have encrypted telefono but empty telefono_hash
+	if c.phoneHash != "" || c.encTel == "" || targetPhoneHash == "" {
+		return false
+	}
+	decTel, err := r.crypto.Decrypt(c.encTel)
+	if err != nil {
+		return false
+	}
+	var existingPhone int
+	_, _ = fmt.Sscanf(decTel, "%d", &existingPhone)
+	if existingPhone != phone {
+		return false
+	}
+	_, _ = ex.ExecContext(ctx, `UPDATE clientes SET telefono_hash = $1 WHERE id = $2`, targetPhoneHash, c.id)
+	return true
 }
 
 // GetByVendorNameAndPhone looks up an exact customer match for (vendedor_id, nombre_hash, telefono_hash),
@@ -196,29 +226,16 @@ func (r *PostgresCustomerRepository) GetByVendorNameAndPhone(ctx context.Context
 		ORDER BY id ASC
 	`, vendedorID, nameHash)
 	if isUndefinedColumn(err) {
-		var legacyID int
-		err = ex.QueryRowContext(qCtx, `SELECT id FROM clientes WHERE nombre_hash = $1`, nameHash).Scan(&legacyID)
-		if errors.Is(err, sql.ErrNoRows) {
-			return 0, false, nil
-		}
-		if err != nil {
-			return 0, false, err
-		}
-		return legacyID, true, nil
+		return lookupCustomerLegacy(qCtx, ex, nameHash)
 	}
 	if err != nil {
 		return 0, false, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
-	type candidate struct {
-		id        int
-		encTel    string
-		phoneHash string
-	}
-	var candidates []candidate
+	var candidates []customerCandidate
 	for rows.Next() {
-		var c candidate
+		var c customerCandidate
 		if err := rows.Scan(&c.id, &c.encTel, &c.phoneHash); err != nil {
 			return 0, false, err
 		}
@@ -229,23 +246,8 @@ func (r *PostgresCustomerRepository) GetByVendorNameAndPhone(ctx context.Context
 	}
 
 	for _, c := range candidates {
-		if c.phoneHash == targetPhoneHash {
-			// Legacy row check: if targetPhoneHash is empty and row actually has an encrypted phone, skip it
-			if targetPhoneHash == "" && c.encTel != "" {
-				continue
-			}
+		if r.matchCustomerCandidate(qCtx, ex, c, phone, targetPhoneHash) {
 			return c.id, true, nil
-		}
-		// Lazy backfill for pre-migration rows that have encrypted telefono but empty telefono_hash
-		if c.phoneHash == "" && c.encTel != "" && targetPhoneHash != "" {
-			if decTel, err := r.crypto.Decrypt(c.encTel); err == nil {
-				var existingPhone int
-				_, _ = fmt.Sscanf(decTel, "%d", &existingPhone)
-				if existingPhone == phone {
-					_, _ = ex.ExecContext(qCtx, `UPDATE clientes SET telefono_hash = $1 WHERE id = $2`, targetPhoneHash, c.id)
-					return c.id, true, nil
-				}
-			}
 		}
 	}
 

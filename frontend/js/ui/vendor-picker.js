@@ -33,6 +33,50 @@ export function renderActiveVendorBar(mountEl, vendor, onChangeClick) {
  * Opens an accessible Material Design 3 onboarding / switch-vendor modal.
  * Resolves with the chosen { id, nombre }, or null if dismissed when allowCancel=true.
  */
+function buildVendorOptionButton(vendor, currentVendorId, onSelect) {
+    const isCurrent = Boolean(currentVendorId && vendor.id === currentVendorId);
+    return el('button', {
+        type: 'button',
+        className: `vendor-picker-option${isCurrent ? ' is-current' : ''}`,
+        dataset: { vendorId: vendor.id },
+        onClick: () => onSelect({ id: vendor.id, nombre: vendor.nombre })
+    }, [
+        icon(isCurrent ? 'check_circle' : 'person', { fontSize: '20px' }),
+        el('span', { text: vendor.nombre })
+    ]);
+}
+
+function buildVendorPickerHeader(allowCancel, onClose) {
+    const title = allowCancel ? 'Cambiar vendedor' : '¡Bienvenido al sistema de Ventas de  ECOS!';
+    const subtitle = allowCancel
+        ? 'Seleccioná el vendedor activo'
+        : 'Elegí tu nombre para empezar a registrar y ver tus ventas';
+
+    const children = [
+        el('div', { className: 'vendor-picker-title-wrap' }, [
+            icon('waving_hand', { fontSize: '24px' }),
+            el('div', {}, [
+                el('h2', { text: title }),
+                el('p', { text: subtitle })
+            ])
+        ])
+    ];
+
+    if (allowCancel) {
+        children.push(
+            el('button', {
+                type: 'button',
+                className: 'vendor-picker-close',
+                'aria-label': 'Cerrar',
+                text: '✕',
+                onClick: onClose
+            })
+        );
+    }
+
+    return el('div', { className: 'vendor-picker-header' }, children);
+}
+
 export function openVendorPickerModal({ vendedores = [], currentVendorId = null, allowCancel = false }) {
     return new Promise((resolve) => {
         const existing = document.getElementById('vendorPickerOverlay');
@@ -70,49 +114,14 @@ export function openVendorPickerModal({ vendedores = [], currentVendorId = null,
             }
 
             const frag = document.createDocumentFragment();
-            matches.forEach((v) => {
-                const isCurrent = currentVendorId && v.id === currentVendorId;
-                frag.appendChild(
-                    el('button', {
-                        type: 'button',
-                        className: `vendor-picker-option${isCurrent ? ' is-current' : ''}`,
-                        dataset: { vendorId: v.id },
-                        onClick: () => closeWith({ id: v.id, nombre: v.nombre })
-                    }, [
-                        icon(isCurrent ? 'check_circle' : 'person', { fontSize: '20px' }),
-                        el('span', { text: v.nombre })
-                    ])
-                );
-            });
+            matches.forEach((v) => frag.appendChild(buildVendorOptionButton(v, currentVendorId, closeWith)));
             listEl.appendChild(frag);
         }
 
         searchInput.addEventListener('input', debounce((e) => renderList(e.target.value), 120));
 
-        const headerChildren = [
-            el('div', { className: 'vendor-picker-title-wrap' }, [
-                icon('waving_hand', { fontSize: '24px' }),
-                el('div', {}, [
-                    el('h2', { text: allowCancel ? 'Cambiar vendedor' : '¡Bienvenido al sistema de Ventas de  ECOS!' }),
-                    el('p', { text: allowCancel ? 'Seleccioná el vendedor activo' : 'Elegí tu nombre para empezar a registrar y ver tus ventas' })
-                ])
-            ])
-        ];
-
-        if (allowCancel) {
-            headerChildren.push(
-                el('button', {
-                    type: 'button',
-                    className: 'vendor-picker-close',
-                    'aria-label': 'Cerrar',
-                    text: '✕',
-                    onClick: () => closeWith(null)
-                })
-            );
-        }
-
         const dialog = el('div', { className: 'vendor-picker-card', role: 'dialog', 'aria-modal': 'true' }, [
-            el('div', { className: 'vendor-picker-header' }, headerChildren),
+            buildVendorPickerHeader(allowCancel, () => closeWith(null)),
             el('div', { className: 'vendor-picker-body' }, [searchInput, listEl])
         ]);
 

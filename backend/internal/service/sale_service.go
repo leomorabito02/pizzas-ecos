@@ -40,6 +40,30 @@ func NewSaleService(
 	}
 }
 
+func (s *saleService) priceSaleItems(ctx context.Context, items []domain.ProductItem) ([]domain.ProductItem, float64, error) {
+	pricedItems := make([]domain.ProductItem, len(items))
+	total := 0.0
+	for i, item := range items {
+		unitPrice, err := s.productRepo.GetActivePrice(ctx, item.ProductID)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return nil, 0, fmt.Errorf("%w: producto %d no encontrado o inactivo", domain.ErrValidation, item.ProductID)
+			}
+			return nil, 0, fmt.Errorf("fetching product %d price: %w", item.ProductID, err)
+		}
+		subtotal := unitPrice * float64(item.Cantidad)
+		pricedItems[i] = domain.ProductItem{
+			Tipo:      item.Tipo,
+			ProductID: item.ProductID,
+			Cantidad:  item.Cantidad,
+			Precio:    unitPrice,
+			Total:     subtotal,
+		}
+		total += subtotal
+	}
+	return pricedItems, total, nil
+}
+
 // CreateSale validates business references, computes authoritative server-side prices, and persists atomically.
 func (s *saleService) CreateSale(ctx context.Context, req *domain.CreateSaleRequest) (int, error) {
 	vendedorID, err := s.vendorRepo.GetIDByName(ctx, req.Vendedor)
@@ -53,25 +77,9 @@ func (s *saleService) CreateSale(ctx context.Context, req *domain.CreateSaleRequ
 	var createdSaleID int
 	err = s.txManager.WithTx(ctx, func(txCtx context.Context) error {
 		// Calculate authoritative prices from persisted active products (prevents client price tampering).
-		pricedItems := make([]domain.ProductItem, len(req.Items))
-		total := 0.0
-		for i, item := range req.Items {
-			unitPrice, err := s.productRepo.GetActivePrice(txCtx, item.ProductID)
-			if err != nil {
-				if errors.Is(err, domain.ErrNotFound) {
-					return fmt.Errorf("%w: producto %d no encontrado o inactivo", domain.ErrValidation, item.ProductID)
-				}
-				return fmt.Errorf("fetching product %d price: %w", item.ProductID, err)
-			}
-			subtotal := unitPrice * float64(item.Cantidad)
-			pricedItems[i] = domain.ProductItem{
-				Tipo:      item.Tipo,
-				ProductID: item.ProductID,
-				Cantidad:  item.Cantidad,
-				Precio:    unitPrice,
-				Total:     subtotal,
-			}
-			total += subtotal
+		pricedItems, total, err := s.priceSaleItems(txCtx, req.Items)
+		if err != nil {
+			return err
 		}
 
 		clienteID, err := s.upsertCustomer(txCtx, vendedorID, req.Cliente, int(req.TelefonoCliente))
@@ -99,17 +107,82 @@ func (s *saleService) CreateSale(ctx context.Context, req *domain.CreateSaleRequ
 	return createdSaleID, nil
 }
 
+func (s *saleService) applySaleItemUpdates(ctx context.Context, ventaID int, items []domain.UpdateSaleItem) error {
+	for _, item := range items {
+		unitPrice, err := s.productRepo.GetActivePrice(ctx, item.ProductoID)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return fmt.Errorf("%w: producto %d no encontrado o inactivo", domain.ErrValidation, item.ProductoID)
+			}
+			return fmt.Errorf("fetching product %d price: %w", item.ProductoID, err)
+		}
+		subtotal := unitPrice * float64(item.Cantidad)
+		if item.DetalleID == nil {
+			newItem := domain.ProductItem{
+				ProductID: item.ProductoID,
+				Cantidad:  item.Cantidad,
+				Precio:    unitPrice,
+				Total:     subtotal,
+			}
+			if err := s.saleRepo.InsertSaleDetail(ctx, ventaID, newItem); err != nil {
+				return fmt.Errorf("inserting new sale detail: %w", err)
+			}
+			continue
+		}
+		if err := s.saleRepo.UpdateSaleDetail(ctx, ventaID, *item.DetalleID, item.Cantidad, subtotal); err != nil {
+			return fmt.Errorf("updating sale detail %d: %w", *item.DetalleID, err)
+		}
+	}
+	return nil
+}
+
+func (s *saleService) updateSaleCustomer(ctx context.Context, ventaID int, req *domain.UpdateSaleRequest) error {
+	if req.Cliente == nil {
+		return nil
+	}
+	saleVendorID := 0
+	if req.VendedorID != nil && *req.VendedorID > 0 {
+		saleVendorID = *req.VendedorID
+	} else {
+		var err error
+		saleVendorID, err = s.saleRepo.GetVendorIDBySaleID(ctx, ventaID)
+		if err != nil {
+			return err
+		}
+	}
+	phoneVal := 0
+	if req.TelefonoCliente != nil {
+		phoneVal = int(*req.TelefonoCliente)
+	}
+	clienteID, err := s.upsertCustomer(ctx, saleVendorID, *req.Cliente, phoneVal)
+	if err != nil {
+		return err
+	}
+	if err := s.saleRepo.UpdateSaleCustomer(ctx, ventaID, clienteID); err != nil {
+		return fmt.Errorf("assigning customer to sale: %w", err)
+	}
+	return nil
+}
+
+func (s *saleService) verifySaleOwnership(ctx context.Context, ventaID int, vendedorID *int) error {
+	if vendedorID == nil {
+		return nil
+	}
+	belongs, err := s.saleRepo.BelongsToVendor(ctx, ventaID, *vendedorID)
+	if err != nil {
+		return err
+	}
+	if !belongs {
+		return domain.ErrForbidden
+	}
+	return nil
+}
+
 // UpdateSale updates header, scoped items, recalculated total, and optional customer within one transaction.
 func (s *saleService) UpdateSale(ctx context.Context, ventaID int, req *domain.UpdateSaleRequest) error {
 	return s.txManager.WithTx(ctx, func(txCtx context.Context) error {
-		if req.VendedorID != nil {
-			belongs, err := s.saleRepo.BelongsToVendor(txCtx, ventaID, *req.VendedorID)
-			if err != nil {
-				return err
-			}
-			if !belongs {
-				return domain.ErrForbidden
-			}
+		if err := s.verifySaleOwnership(txCtx, ventaID, req.VendedorID); err != nil {
+			return err
 		}
 
 		if err := s.saleRepo.UpdateSaleHeader(txCtx, ventaID, req.Estado, req.PaymentMethod, req.TipoEntrega, req.Version); err != nil {
@@ -122,61 +195,15 @@ func (s *saleService) UpdateSale(ctx context.Context, ventaID int, req *domain.U
 			}
 		}
 
-		for _, item := range req.Productos {
-			unitPrice, err := s.productRepo.GetActivePrice(txCtx, item.ProductoID)
-			if err != nil {
-				if errors.Is(err, domain.ErrNotFound) {
-					return fmt.Errorf("%w: producto %d no encontrado o inactivo", domain.ErrValidation, item.ProductoID)
-				}
-				return fmt.Errorf("fetching product %d price: %w", item.ProductoID, err)
-			}
-			subtotal := unitPrice * float64(item.Cantidad)
-			if item.DetalleID == nil {
-				newItem := domain.ProductItem{
-					ProductID: item.ProductoID,
-					Cantidad:  item.Cantidad,
-					Precio:    unitPrice,
-					Total:     subtotal,
-				}
-				if err := s.saleRepo.InsertSaleDetail(txCtx, ventaID, newItem); err != nil {
-					return fmt.Errorf("inserting new sale detail: %w", err)
-				}
-			} else {
-				if err := s.saleRepo.UpdateSaleDetail(txCtx, ventaID, *item.DetalleID, item.Cantidad, subtotal); err != nil {
-					return fmt.Errorf("updating sale detail %d: %w", *item.DetalleID, err)
-				}
-			}
+		if err := s.applySaleItemUpdates(txCtx, ventaID, req.Productos); err != nil {
+			return err
 		}
 
 		if _, err := s.saleRepo.RecalculateSaleTotal(txCtx, ventaID); err != nil {
 			return fmt.Errorf("recalculating sale total: %w", err)
 		}
 
-		if req.Cliente != nil {
-			saleVendorID := 0
-			if req.VendedorID != nil && *req.VendedorID > 0 {
-				saleVendorID = *req.VendedorID
-			} else {
-				var err error
-				saleVendorID, err = s.saleRepo.GetVendorIDBySaleID(txCtx, ventaID)
-				if err != nil {
-					return err
-				}
-			}
-			phoneVal := 0
-			if req.TelefonoCliente != nil {
-				phoneVal = int(*req.TelefonoCliente)
-			}
-			clienteID, err := s.upsertCustomer(txCtx, saleVendorID, *req.Cliente, phoneVal)
-			if err != nil {
-				return err
-			}
-			if err := s.saleRepo.UpdateSaleCustomer(txCtx, ventaID, clienteID); err != nil {
-				return fmt.Errorf("assigning customer to sale: %w", err)
-			}
-		}
-
-		return nil
+		return s.updateSaleCustomer(txCtx, ventaID, req)
 	})
 }
 
@@ -236,28 +263,19 @@ func (s *saleService) getStatisticsOnce(ctx context.Context, limit, offset int) 
 	go func() {
 		defer wg.Done()
 		r, err := s.saleRepo.GetSummary(qCtx)
-		if err != nil {
-			setErr(fmt.Errorf("getting summary: %w", err))
-			return
-		}
+		setErr(wrapErr("getting summary", err))
 		resumen = r
 	}()
 	go func() {
 		defer wg.Done()
 		v, err := s.saleRepo.GetVendorsWithStats(qCtx)
-		if err != nil {
-			setErr(fmt.Errorf("getting vendors stats: %w", err))
-			return
-		}
+		setErr(wrapErr("getting vendors stats", err))
 		vendedores = v
 	}()
 	go func() {
 		defer wg.Done()
 		v, err := s.saleRepo.GetAllSales(qCtx, false, limit, offset, 0)
-		if err != nil {
-			setErr(fmt.Errorf("getting sales list: %w", err))
-			return
-		}
+		setErr(wrapErr("getting sales list", err))
 		ventas = v
 	}()
 
@@ -372,6 +390,66 @@ func normalizeSearch(s string) string {
 	return strings.ToLower(strings.TrimSpace(accentReplacer.Replace(s)))
 }
 
+func wrapErr(op string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%s: %w", op, err)
+}
+
+func tallyDeliverySummary(v domain.VentaStats, summary *domain.DeliveriesSummary) {
+	switch v.Estado {
+	case "entregada":
+		summary.Entregadas++
+	case "pagada":
+		summary.PagadasPorEntregar++
+		summary.PendientesEntrega++
+	default:
+		summary.SinPagar++
+		summary.PendientesEntrega++
+	}
+}
+
+func matchesDeliveryStatus(estado, normEstado string) bool {
+	switch normEstado {
+	case "pendientes":
+		return estado != "entregada"
+	case "sin_pagar":
+		return estado == "sin_pagar" || estado == ""
+	case "pagada":
+		return estado == "pagada"
+	case "entregada":
+		return estado == "entregada"
+	default:
+		return true
+	}
+}
+
+func matchesDeliveryType(tipoEntrega, normEntrega string) bool {
+	if normEntrega == "retiro" {
+		return tipoEntrega == "retiro"
+	}
+	if normEntrega == "delivery" || normEntrega == "envio" {
+		return tipoEntrega == "delivery" || tipoEntrega == "envio" || tipoEntrega == ""
+	}
+	return true
+}
+
+func matchesDeliveryQuery(v domain.VentaStats, normQ string) bool {
+	if normQ == "" {
+		return true
+	}
+	phoneStr := ""
+	if v.TelefonoCliente != nil && *v.TelefonoCliente > 0 {
+		phoneStr = strconv.Itoa(*v.TelefonoCliente)
+	}
+	cleanQ := strings.TrimPrefix(normQ, "#")
+	return strings.Contains(normalizeSearch(v.Cliente), normQ) ||
+		strings.Contains(normalizeSearch(v.Vendedor), normQ) ||
+		(phoneStr != "" && strings.Contains(phoneStr, cleanQ)) ||
+		strconv.Itoa(v.ID) == cleanQ
+}
+
 // GetDeliveries returns non-cancelled sales filtered by vendor/customer/phone/id, status, and delivery type.
 func (s *saleService) GetDeliveries(ctx context.Context, query, estado, tipoEntrega string) (*domain.DeliveriesResponse, error) {
 	allSales, err := s.saleRepo.GetAllSales(ctx, false, 1000, 0, 0)
@@ -386,62 +464,16 @@ func (s *saleService) GetDeliveries(ctx context.Context, query, estado, tipoEntr
 
 	filtered := make([]domain.VentaStats, 0, len(allSales))
 	for _, v := range allSales {
-		switch v.Estado {
-		case "entregada":
-			summary.Entregadas++
-		case "pagada":
-			summary.PagadasPorEntregar++
-			summary.PendientesEntrega++
-		default:
-			summary.SinPagar++
-			summary.PendientesEntrega++
-		}
-
-		// Filter by status
-		switch normEstado {
-		case "pendientes":
-			if v.Estado == "entregada" {
-				continue
-			}
-		case "sin_pagar":
-			if v.Estado != "sin_pagar" && v.Estado != "" {
-				continue
-			}
-		case "pagada":
-			if v.Estado != "pagada" {
-				continue
-			}
-		case "entregada":
-			if v.Estado != "entregada" {
-				continue
-			}
-		}
-
-		// Filter by delivery type
-		if normEntrega == "retiro" && v.TipoEntrega != "retiro" {
+		tallyDeliverySummary(v, &summary)
+		if !matchesDeliveryStatus(v.Estado, normEstado) {
 			continue
 		}
-		if (normEntrega == "delivery" || normEntrega == "envio") && v.TipoEntrega != "delivery" && v.TipoEntrega != "envio" && v.TipoEntrega != "" {
+		if !matchesDeliveryType(v.TipoEntrega, normEntrega) {
 			continue
 		}
-
-		// Filter by quick search (customer, vendor, phone, or #id)
-		if normQ != "" {
-			phoneStr := ""
-			if v.TelefonoCliente != nil && *v.TelefonoCliente > 0 {
-				phoneStr = strconv.Itoa(*v.TelefonoCliente)
-			}
-			idStr := strconv.Itoa(v.ID)
-			cleanQ := strings.TrimPrefix(normQ, "#")
-			matched := strings.Contains(normalizeSearch(v.Cliente), normQ) ||
-				strings.Contains(normalizeSearch(v.Vendedor), normQ) ||
-				(phoneStr != "" && strings.Contains(phoneStr, cleanQ)) ||
-				idStr == cleanQ
-			if !matched {
-				continue
-			}
+		if !matchesDeliveryQuery(v, normQ) {
+			continue
 		}
-
 		filtered = append(filtered, v)
 	}
 

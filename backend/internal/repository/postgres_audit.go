@@ -77,10 +77,7 @@ func (r *PostgresAuditRepository) Record(ctx context.Context, entry *domain.Audi
 	return nil
 }
 
-func (r *PostgresAuditRepository) List(ctx context.Context, filter domain.AuditLogFilter) ([]domain.AuditLog, error) {
-	qCtx, cancel := withQueryTimeout(ctx, r.timeout)
-	defer cancel()
-
+func buildAuditListQuery(filter domain.AuditLogFilter) (string, []interface{}) {
 	var where []string
 	var args []interface{}
 	argIdx := 1
@@ -111,7 +108,47 @@ func (r *PostgresAuditRepository) List(ctx context.Context, filter domain.AuditL
 	}
 	query += fmt.Sprintf(" ORDER BY created_at DESC, id DESC LIMIT $%d OFFSET $%d", argIdx, argIdx+1)
 	args = append(args, filter.Limit, filter.Offset)
+	return query, args
+}
 
+func scanAuditLogRow(rows *sql.Rows) (domain.AuditLog, error) {
+	var l domain.AuditLog
+	var userID sql.NullInt64
+	var detailsBytes []byte
+	if err := rows.Scan(
+		&l.ID,
+		&userID,
+		&l.Username,
+		&l.Rol,
+		&l.Accion,
+		&l.Entidad,
+		&l.EntidadID,
+		&detailsBytes,
+		&l.IP,
+		&l.UserAgent,
+		&l.Resultado,
+		&l.CreatedAt,
+	); err != nil {
+		return l, err
+	}
+	if userID.Valid {
+		uid := int(userID.Int64)
+		l.UsuarioID = &uid
+	}
+	if len(detailsBytes) > 0 {
+		var parsed map[string]interface{}
+		if err := json.Unmarshal(detailsBytes, &parsed); err == nil {
+			l.Detalles = parsed
+		}
+	}
+	return l, nil
+}
+
+func (r *PostgresAuditRepository) List(ctx context.Context, filter domain.AuditLogFilter) ([]domain.AuditLog, error) {
+	qCtx, cancel := withQueryTimeout(ctx, r.timeout)
+	defer cancel()
+
+	query, args := buildAuditListQuery(filter)
 	rows, err := execerFromContext(qCtx, r.db).QueryContext(qCtx, query, args...)
 	if err != nil {
 		var pqErr *pq.Error
@@ -120,38 +157,13 @@ func (r *PostgresAuditRepository) List(ctx context.Context, filter domain.AuditL
 		}
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	logs := []domain.AuditLog{}
 	for rows.Next() {
-		var l domain.AuditLog
-		var userID sql.NullInt64
-		var detailsBytes []byte
-		if err := rows.Scan(
-			&l.ID,
-			&userID,
-			&l.Username,
-			&l.Rol,
-			&l.Accion,
-			&l.Entidad,
-			&l.EntidadID,
-			&detailsBytes,
-			&l.IP,
-			&l.UserAgent,
-			&l.Resultado,
-			&l.CreatedAt,
-		); err != nil {
+		l, err := scanAuditLogRow(rows)
+		if err != nil {
 			return nil, err
-		}
-		if userID.Valid {
-			uid := int(userID.Int64)
-			l.UsuarioID = &uid
-		}
-		if len(detailsBytes) > 0 {
-			var parsed map[string]interface{}
-			if err := json.Unmarshal(detailsBytes, &parsed); err == nil {
-				l.Detalles = parsed
-			}
 		}
 		logs = append(logs, l)
 	}

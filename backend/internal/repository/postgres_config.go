@@ -82,7 +82,7 @@ func (r *PostgresConfigRepository) GetEventConfig(ctx context.Context) (domain.E
 		}
 		return cfg, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	for rows.Next() {
 		var key, val string

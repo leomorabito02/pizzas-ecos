@@ -81,7 +81,7 @@ export function createSaleEditModal({ salesApi, onSaved }) {
         const frag = document.createDocumentFragment();
         visible.forEach(({ item, idx }) => {
             const unitPrice = getUnitPrice(item);
-            const qty = Math.max(1, parseInt(item.cantidad, 10) || 1);
+            const qty = Math.max(1, Number.parseInt(item.cantidad, 10) || 1);
             const subtotal = unitPrice * qty;
 
             frag.appendChild(
@@ -128,9 +128,40 @@ export function createSaleEditModal({ salesApi, onSaved }) {
         updateLiveTotal();
     }
 
+    function populateClienteSuggestions(clientes) {
+        if (!clientesDropdown || !clientesList) return;
+        clearChildren(clientesList);
+        if (clientes.length > 0) {
+            const frag = document.createDocumentFragment();
+            clientes.forEach((c) => {
+                const nombre = typeof c === 'string' ? c : c.nombre;
+                const telefono = typeof c !== 'string' && c.telefono ? String(c.telefono) : '';
+                frag.appendChild(
+                    el('div', { className: 'cliente-item', dataset: { nombre, telefono } }, [
+                        el('span', { className: 'cliente-item-name', text: nombre }),
+                        el('span', { className: 'cliente-item-phone', text: telefono || 'Sin teléfono' })
+                    ])
+                );
+            });
+            clientesList.appendChild(frag);
+        }
+        clientesDropdown.classList.add('hidden');
+    }
+
+    function populateProductSelect() {
+        if (!selectNuevo) return;
+        clearChildren(selectNuevo);
+        selectNuevo.appendChild(el('option', { value: '', text: 'Seleccioná un producto...' }));
+        const frag = document.createDocumentFragment();
+        productosCatalog.forEach((p) => {
+            frag.appendChild(el('option', { value: p.id, text: `${p.tipo_pizza} — ${formatCurrency(p.precio)}` }));
+        });
+        selectNuevo.appendChild(frag);
+    }
+
     function open({ venta, productos = [], clientes = [], vendedorId = null }) {
         if (!venta || !modal) return;
-        ventaEnEdicion = JSON.parse(JSON.stringify(venta));
+        ventaEnEdicion = structuredClone(venta);
         productosCatalog = productos;
         activeVendorId = vendedorId;
 
@@ -146,34 +177,8 @@ export function createSaleEditModal({ salesApi, onSaved }) {
         const normalizedDelivery = venta.tipo_entrega === 'delivery' ? 'envio' : (venta.tipo_entrega || 'envio');
         syncChipGroup('editarEntrega', normalizedDelivery);
 
-        if (clientesDropdown && clientesList) {
-            clearChildren(clientesList);
-            if (clientes.length > 0) {
-                const frag = document.createDocumentFragment();
-                clientes.forEach((c) => {
-                    const nombre = typeof c === 'string' ? c : c.nombre;
-                    const telefono = typeof c === 'string' ? '' : (c.telefono ? String(c.telefono) : '');
-                    frag.appendChild(
-                        el('div', { className: 'cliente-item', dataset: { nombre, telefono } }, [
-                            el('span', { className: 'cliente-item-name', text: nombre }),
-                            el('span', { className: 'cliente-item-phone', text: telefono || 'Sin teléfono' })
-                        ])
-                    );
-                });
-                clientesList.appendChild(frag);
-            }
-            clientesDropdown.classList.add('hidden');
-        }
-
-        if (selectNuevo) {
-            clearChildren(selectNuevo);
-            selectNuevo.appendChild(el('option', { value: '', text: 'Seleccioná un producto...' }));
-            const frag = document.createDocumentFragment();
-            productosCatalog.forEach((p) => {
-                frag.appendChild(el('option', { value: p.id, text: `${p.tipo_pizza} — ${formatCurrency(p.precio)}` }));
-            });
-            selectNuevo.appendChild(frag);
-        }
+        populateClienteSuggestions(clientes);
+        populateProductSelect();
 
         if (qtyNuevo) qtyNuevo.value = '1';
         renderItems();
@@ -188,6 +193,53 @@ export function createSaleEditModal({ salesApi, onSaved }) {
         ventaEnEdicion = null;
     }
 
+    function collectItemChanges() {
+        const productosActualizados = [];
+        const productosAEliminar = [];
+
+        (ventaEnEdicion.items || []).forEach((item) => {
+            if (item._eliminar) {
+                if (item.detalle_id) productosAEliminar.push(item.detalle_id);
+                return;
+            }
+            const nuevaCantidad = Number.parseInt(item.cantidad, 10) || 0;
+            if (nuevaCantidad > 0) {
+                productosActualizados.push({
+                    detalle_id: item.detalle_id || null,
+                    producto_id: item.product_id || item.id,
+                    cantidad: nuevaCantidad
+                });
+            }
+        });
+        return { productosActualizados, productosAEliminar };
+    }
+
+    function buildUpdatePayload(cliente, telefono, productosActualizados, productosAEliminar) {
+        return {
+            ...(activeVendorId ? { vendedor_id: activeVendorId } : {}),
+            ...(ventaEnEdicion.version ? { version: ventaEnEdicion.version } : {}),
+            estado: estadoEl?.value || 'sin_pagar',
+            payment_method: pagoEl?.value || 'efectivo',
+            tipo_entrega: entregaEl?.value || 'envio',
+            cliente,
+            telefono_cliente: telefono,
+            productos: productosActualizados,
+            ...(productosAEliminar.length > 0 ? { productos_eliminar: productosAEliminar } : {})
+        };
+    }
+
+    async function handleSaveError(err) {
+        if (err.status === 409) {
+            showToast('Esta venta fue modificada por otra persona. Actualizando...', 'warning');
+            close();
+            if (typeof onSaved === 'function') {
+                await onSaved();
+            }
+            return;
+        }
+        showToast(`Error al actualizar: ${err.message}`, 'error');
+    }
+
     async function save() {
         if (!ventaEnEdicion || isSaving) return;
 
@@ -199,42 +251,15 @@ export function createSaleEditModal({ salesApi, onSaved }) {
         }
 
         const rawPhone = (telEl?.value || '').replace(/\D/g, '');
-        const telefono = rawPhone ? parseInt(rawPhone, 10) || 0 : 0;
-
-        const productosActualizados = [];
-        const productosAEliminar = [];
-
-        (ventaEnEdicion.items || []).forEach((item) => {
-            if (item._eliminar) {
-                if (item.detalle_id) productosAEliminar.push(item.detalle_id);
-                return;
-            }
-            const nuevaCantidad = parseInt(item.cantidad, 10) || 0;
-            if (nuevaCantidad > 0) {
-                productosActualizados.push({
-                    detalle_id: item.detalle_id || null,
-                    producto_id: item.product_id || item.id,
-                    cantidad: nuevaCantidad
-                });
-            }
-        });
+        const telefono = rawPhone ? Number.parseInt(rawPhone, 10) || 0 : 0;
+        const { productosActualizados, productosAEliminar } = collectItemChanges();
 
         if (productosActualizados.length === 0) {
             showToast('La venta debe tener al menos un producto', 'warning');
             return;
         }
 
-        const payload = {
-            ...(activeVendorId ? { vendedor_id: activeVendorId } : {}),
-            ...(ventaEnEdicion.version ? { version: ventaEnEdicion.version } : {}),
-            estado: estadoEl?.value || 'sin_pagar',
-            payment_method: pagoEl?.value || 'efectivo',
-            tipo_entrega: entregaEl?.value || 'envio',
-            cliente,
-            telefono_cliente: telefono,
-            productos: productosActualizados,
-            ...(productosAEliminar.length > 0 ? { productos_eliminar: productosAEliminar } : {})
-        };
+        const payload = buildUpdatePayload(cliente, telefono, productosActualizados, productosAEliminar);
 
         isSaving = true;
         setButtonLoading(saveBtn, true, 'Guardando...');
@@ -246,15 +271,7 @@ export function createSaleEditModal({ salesApi, onSaved }) {
                 await onSaved();
             }
         } catch (err) {
-            if (err.status === 409) {
-                showToast('Esta venta fue modificada por otra persona. Actualizando...', 'warning');
-                close();
-                if (typeof onSaved === 'function') {
-                    await onSaved();
-                }
-            } else {
-                showToast(`Error al actualizar: ${err.message}`, 'error');
-            }
+            await handleSaveError(err);
         } finally {
             isSaving = false;
             setButtonLoading(saveBtn, false);
@@ -275,11 +292,11 @@ export function createSaleEditModal({ salesApi, onSaved }) {
     productosContainer?.addEventListener('click', (e) => {
         const stepBtn = e.target.closest('[data-step-index]');
         if (stepBtn && ventaEnEdicion?.items) {
-            const idx = parseInt(stepBtn.dataset.stepIndex, 10);
-            const delta = parseInt(stepBtn.dataset.delta, 10);
+            const idx = Number.parseInt(stepBtn.dataset.stepIndex, 10);
+            const delta = Number.parseInt(stepBtn.dataset.delta, 10);
             const item = ventaEnEdicion.items[idx];
             if (item) {
-                const nextQty = (parseInt(item.cantidad, 10) || 1) + delta;
+                const nextQty = (Number.parseInt(item.cantidad, 10) || 1) + delta;
                 if (nextQty >= 1 && nextQty <= 100) {
                     item.cantidad = nextQty;
                     renderItems();
@@ -290,7 +307,7 @@ export function createSaleEditModal({ salesApi, onSaved }) {
 
         const removeBtn = e.target.closest('[data-remove-edit-index]');
         if (removeBtn && ventaEnEdicion?.items) {
-            const idx = parseInt(removeBtn.dataset.removeEditIndex, 10);
+            const idx = Number.parseInt(removeBtn.dataset.removeEditIndex, 10);
             if (ventaEnEdicion.items[idx]) {
                 ventaEnEdicion.items[idx]._eliminar = true;
                 renderItems();
@@ -342,8 +359,8 @@ export function createSaleEditModal({ salesApi, onSaved }) {
 
     document.getElementById('btnAgregarProducto')?.addEventListener('click', () => {
         if (!ventaEnEdicion) return;
-        const prodId = parseInt(selectNuevo?.value, 10);
-        const qty = parseInt(qtyNuevo?.value, 10) || 1;
+        const prodId = Number.parseInt(selectNuevo?.value, 10);
+        const qty = Number.parseInt(qtyNuevo?.value, 10) || 1;
         if (!prodId || qty <= 0) {
             showToast('Seleccioná un producto y una cantidad válida', 'warning');
             return;
@@ -355,7 +372,7 @@ export function createSaleEditModal({ salesApi, onSaved }) {
         // If same active product already exists, increment quantity cleanly instead of duplicating row
         const existing = ventaEnEdicion.items.find((it) => !it._eliminar && (it.product_id || it.id) === prod.id);
         if (existing) {
-            existing.cantidad = Math.min(100, (parseInt(existing.cantidad, 10) || 0) + qty);
+            existing.cantidad = Math.min(100, (Number.parseInt(existing.cantidad, 10) || 0) + qty);
         } else {
             ventaEnEdicion.items.push({
                 product_id: prod.id,
@@ -372,12 +389,12 @@ export function createSaleEditModal({ salesApi, onSaved }) {
 
     document.getElementById('btnMasProducto')?.addEventListener('click', (e) => {
         e.preventDefault();
-        if (qtyNuevo) qtyNuevo.value = String(Math.min(100, (parseInt(qtyNuevo.value, 10) || 1) + 1));
+        if (qtyNuevo) qtyNuevo.value = String(Math.min(100, (Number.parseInt(qtyNuevo.value, 10) || 1) + 1));
     });
     document.getElementById('btnMenosProducto')?.addEventListener('click', (e) => {
         e.preventDefault();
-        if (qtyNuevo && parseInt(qtyNuevo.value, 10) > 1) {
-            qtyNuevo.value = String(parseInt(qtyNuevo.value, 10) - 1);
+        if (qtyNuevo && Number.parseInt(qtyNuevo.value, 10) > 1) {
+            qtyNuevo.value = String(Number.parseInt(qtyNuevo.value, 10) - 1);
         }
     });
 

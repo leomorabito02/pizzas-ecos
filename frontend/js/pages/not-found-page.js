@@ -7,8 +7,9 @@ export function initNotFoundPage() {
     const timer = setInterval(() => {
         remaining -= 1;
         if (countdownEl) {
+            const unit = remaining === 1 ? 'segundo' : 'segundos';
             countdownEl.textContent = remaining > 0
-                ? `Redirigiendo al inicio en ${remaining} ${remaining === 1 ? 'segundo' : 'segundos'}...`
+                ? `Redirigiendo al inicio en ${remaining} ${unit}...`
                 : 'Redirigiendo...';
         }
         if (remaining <= 0) {

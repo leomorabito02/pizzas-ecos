@@ -9,6 +9,21 @@ import { openVendorPickerModal, renderActiveVendorBar } from '../ui/vendor-picke
 
 const DRAFT_KEY = 'sale_cart';
 
+function buildClienteDropdownItem(c) {
+    const nombre = typeof c === 'string' ? c : c.nombre;
+    const telefono = typeof c !== 'string' && c.telefono ? String(c.telefono) : '';
+    return el('div', {
+        className: 'cliente-item',
+        dataset: { nombre, telefono }
+    }, [
+        el('span', { className: 'cliente-item-name', text: nombre }),
+        el('span', {
+            className: 'cliente-item-phone',
+            text: telefono || 'Sin teléfono'
+        })
+    ]);
+}
+
 export function initFormPage(container = createAppContainer()) {
     const { api, storage, auth, vendorSession } = container;
 
@@ -148,7 +163,7 @@ export function initFormPage(container = createAppContainer()) {
         const validItems = [];
         for (const item of saved) {
             const prod = productos.find((p) => p.id === item.producto_id);
-            const qty = parseInt(item.cantidad, 10);
+            const qty = Number.parseInt(item.cantidad, 10);
             if (prod && qty > 0) {
                 validItems.push({
                     producto_id: prod.id,
@@ -345,29 +360,14 @@ export function initFormPage(container = createAppContainer()) {
         if (!clientesDropdown || !clientesList) return;
         clearChildren(clientesList);
 
-        const clientes = (state.datosNegocio.clientesPorVendedor && state.datosNegocio.clientesPorVendedor[vendedorNombre]) || [];
+        const clientes = state.datosNegocio.clientesPorVendedor?.[vendedorNombre] || [];
         if (!vendedorNombre || clientes.length === 0) {
             clientesDropdown.classList.add('hidden');
             return;
         }
 
         const frag = document.createDocumentFragment();
-        clientes.forEach((c) => {
-            const nombre = typeof c === 'string' ? c : c.nombre;
-            const telefono = typeof c === 'string' ? '' : (c.telefono ? String(c.telefono) : '');
-            frag.appendChild(
-                el('div', {
-                    className: 'cliente-item',
-                    dataset: { nombre, telefono }
-                }, [
-                    el('span', { className: 'cliente-item-name', text: nombre }),
-                    el('span', {
-                        className: 'cliente-item-phone',
-                        text: telefono ? telefono : 'Sin teléfono'
-                    })
-                ])
-            );
-        });
+        clientes.forEach((c) => frag.appendChild(buildClienteDropdownItem(c)));
         clientesList.appendChild(frag);
         if (show) {
             clientesDropdown.classList.remove('hidden');
@@ -417,7 +417,7 @@ export function initFormPage(container = createAppContainer()) {
         const btn = e.target.closest('.pos-btn-control');
         if (!btn) return;
         e.preventDefault();
-        modifyQuantity(parseInt(btn.dataset.id, 10), parseInt(btn.dataset.delta, 10));
+        modifyQuantity(Number.parseInt(btn.dataset.id, 10), Number.parseInt(btn.dataset.delta, 10));
     });
 
     // Event delegation on order summary (steppers, remove item, clear cart)
@@ -425,7 +425,7 @@ export function initFormPage(container = createAppContainer()) {
         const stepBtn = e.target.closest('[data-cart-product-id]');
         if (stepBtn) {
             e.preventDefault();
-            modifyQuantity(parseInt(stepBtn.dataset.cartProductId, 10), parseInt(stepBtn.dataset.delta, 10));
+            modifyQuantity(Number.parseInt(stepBtn.dataset.cartProductId, 10), Number.parseInt(stepBtn.dataset.delta, 10));
             return;
         }
         const clearBtn = e.target.closest('[data-clear-cart]');
@@ -445,7 +445,7 @@ export function initFormPage(container = createAppContainer()) {
         const btn = e.target.closest('[data-remove-index]');
         if (!btn) return;
         e.preventDefault();
-        removeItemAt(parseInt(btn.dataset.removeIndex, 10));
+        removeItemAt(Number.parseInt(btn.dataset.removeIndex, 10));
     });
 
     // Event delegation on customer suggestions
@@ -523,7 +523,31 @@ export function initFormPage(container = createAppContainer()) {
         }
     }
 
-    form?.addEventListener('submit', async (e) => {
+    function resetSaleFormAfterCreate() {
+        storage.clearDraft(DRAFT_KEY);
+        state.productosEnVenta = [];
+        form.reset();
+        applyActiveVendor(state.activeVendor);
+        document.querySelectorAll('.pos-product-qty').forEach((node) => { node.textContent = '0'; });
+        document.querySelectorAll('.pos-product-card.has-qty').forEach((node) => node.classList.remove('has-qty'));
+        document.querySelectorAll('.chip-btn').forEach((btn) => btn.classList.remove('selected'));
+        updateTotal();
+        renderPedido();
+    }
+
+    function readSaleFormInputs() {
+        const rawPhone = (telefonoInput?.value || '').replace(/\D/g, '');
+        return {
+            vendedor: state.activeVendor.nombre,
+            cliente: (clienteInput?.value || '').trim(),
+            paymentMethod: document.getElementById('payment_method')?.value || '',
+            estado: document.getElementById('estado')?.value || '',
+            tipoEntrega: document.querySelector('input[name="tipo_entrega"]:checked')?.value || '',
+            telefono: rawPhone ? Number.parseInt(rawPhone, 10) || 0 : 0
+        };
+    }
+
+    async function handleSaleSubmit(e) {
         e.preventDefault();
         if (state.isSubmitting) return;
         if (state.salesDisabled) {
@@ -536,22 +560,10 @@ export function initFormPage(container = createAppContainer()) {
             if (!state.activeVendor) return;
         }
 
-        const vendedor = state.activeVendor.nombre;
-        const cliente = (clienteInput?.value || '').trim();
-        const paymentMethod = document.getElementById('payment_method')?.value || '';
-        const estado = document.getElementById('estado')?.value || '';
-        const tipoEntrega = document.querySelector('input[name="tipo_entrega"]:checked')?.value || '';
-        const rawPhone = (telefonoInput?.value || '').replace(/\D/g, '');
-        const telefono = rawPhone ? parseInt(rawPhone, 10) || 0 : 0;
-
+        const inputs = readSaleFormInputs();
         const validationErr = validateSaleInput({
-            vendedor,
-            cliente,
-            telefono,
-            items: state.productosEnVenta,
-            paymentMethod,
-            estado,
-            tipoEntrega
+            ...inputs,
+            items: state.productosEnVenta
         });
         if (validationErr) {
             showToast(validationErr, 'warning');
@@ -559,9 +571,9 @@ export function initFormPage(container = createAppContainer()) {
         }
 
         const payload = {
-            vendedor,
-            cliente,
-            telefono_cliente: telefono,
+            vendedor: inputs.vendedor,
+            cliente: inputs.cliente,
+            telefono_cliente: inputs.telefono,
             items: state.productosEnVenta.map((p) => ({
                 tipo: 'producto',
                 product_id: p.producto_id,
@@ -569,9 +581,9 @@ export function initFormPage(container = createAppContainer()) {
                 precio: p.precio,
                 total: p.total
             })),
-            payment_method: paymentMethod,
-            estado,
-            tipo_entrega: tipoEntrega
+            payment_method: inputs.paymentMethod,
+            estado: inputs.estado,
+            tipo_entrega: inputs.tipoEntrega
         };
 
         state.isSubmitting = true;
@@ -591,34 +603,21 @@ export function initFormPage(container = createAppContainer()) {
 
             openConfirmationModal({
                 saleId: createdSaleId,
-                cliente,
+                cliente: inputs.cliente,
                 items: soldItems,
                 total: soldTotal,
-                paymentMethod,
-                tipoEntrega,
-                estado,
-                telefono
+                paymentMethod: inputs.paymentMethod,
+                tipoEntrega: inputs.tipoEntrega,
+                estado: inputs.estado,
+                telefono: inputs.telefono
             });
 
-            storage.clearDraft(DRAFT_KEY);
-            state.productosEnVenta = [];
-            form.reset();
-
-            // Keep active vendor pinned after form.reset()
-            applyActiveVendor(state.activeVendor);
-
-            document.querySelectorAll('.pos-product-qty').forEach((node) => { node.textContent = '0'; });
-            document.querySelectorAll('.pos-product-card.has-qty').forEach((node) => node.classList.remove('has-qty'));
-            document.querySelectorAll('.chip-btn').forEach((btn) => btn.classList.remove('selected'));
-            updateTotal();
-            renderPedido();
-
-            // Warm vendor dashboard in background
+            resetSaleFormAfterCreate();
             api.sales.getByVendor({ vendedorId: state.activeVendor.id, limit: 10, page: 1, bypassCache: true }).catch(() => {});
         } catch (err) {
             if (err.status === 403) {
                 applySalesAvailability({
-                    ...(state.datosNegocio.config || {}),
+                    ...state.datosNegocio.config,
                     ventas_habilitadas: false,
                     mensaje_cierre: err.message
                 }, null);
@@ -631,7 +630,9 @@ export function initFormPage(container = createAppContainer()) {
                 submitBtn.disabled = true;
             }
         }
-    });
+    }
+
+    form?.addEventListener('submit', handleSaleSubmit);
 
     async function loadInitialData() {
         renderPosSkeletons(posGrid, 6);
@@ -665,7 +666,7 @@ export function initFormPage(container = createAppContainer()) {
     }
 
     preventActiveNavReload();
-    loadInitialData();
+    void loadInitialData();
 
     return { state, loadInitialData, modifyQuantity };
 }

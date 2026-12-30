@@ -37,16 +37,45 @@ func (w *captureResponseWriter) Write(p []byte) (int, error) {
 	return w.ResponseWriter.Write(p)
 }
 
+func isValidIdempotencyChar(r rune) bool {
+	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == ':'
+}
+
 func isValidIdempotencyKey(key string) bool {
 	if len(key) < 8 || len(key) > 128 {
 		return false
 	}
 	for _, r := range key {
-		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == ':') {
+		if !isValidIdempotencyChar(r) {
 			return false
 		}
 	}
 	return true
+}
+
+func tryReplayIdempotent(w http.ResponseWriter, r *http.Request, store IdempotencyStore, key, endpoint string) bool {
+	status, body, found, err := store.Get(r.Context(), key, endpoint)
+	if err != nil {
+		logger.Warn("Idempotency lookup failed", map[string]interface{}{"endpoint": endpoint, "error": err.Error()})
+		return false
+	}
+	if !found {
+		return false
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-Idempotent-Replayed", "true")
+	w.WriteHeader(status)
+	_, _ = w.Write(body)
+	return true
+}
+
+func saveIdempotentResponse(ctx context.Context, store IdempotencyStore, key, endpoint string, rec *captureResponseWriter) {
+	if rec.statusCode < 200 || rec.statusCode >= 300 || rec.buf.Len() == 0 {
+		return
+	}
+	if err := store.Save(ctx, key, endpoint, rec.statusCode, rec.buf.Bytes()); err != nil {
+		logger.Warn("Idempotency save failed", map[string]interface{}{"endpoint": endpoint, "error": err.Error()})
+	}
 }
 
 // IdempotencyMiddleware replays cached 2xx responses for duplicate X-Idempotency-Key requests,
@@ -70,24 +99,13 @@ func IdempotencyMiddleware(store IdempotencyStore) func(http.Handler) http.Handl
 			}
 
 			endpoint := r.Method + " " + r.URL.Path
-			if status, body, found, err := store.Get(r.Context(), key, endpoint); err != nil {
-				logger.Warn("Idempotency lookup failed", map[string]interface{}{"endpoint": endpoint, "error": err.Error()})
-			} else if found {
-				w.Header().Set("Content-Type", "application/json")
-				w.Header().Set("X-Idempotent-Replayed", "true")
-				w.WriteHeader(status)
-				_, _ = w.Write(body)
+			if tryReplayIdempotent(w, r, store, key, endpoint) {
 				return
 			}
 
 			rec := &captureResponseWriter{ResponseWriter: w, statusCode: http.StatusOK}
 			next.ServeHTTP(rec, r)
-
-			if rec.statusCode >= 200 && rec.statusCode < 300 && rec.buf.Len() > 0 {
-				if err := store.Save(r.Context(), key, endpoint, rec.statusCode, rec.buf.Bytes()); err != nil {
-					logger.Warn("Idempotency save failed", map[string]interface{}{"endpoint": endpoint, "error": err.Error()})
-				}
-			}
+			saveIdempotentResponse(r.Context(), store, key, endpoint, rec)
 		})
 	}
 }

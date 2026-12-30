@@ -30,7 +30,7 @@ func (r *PostgresVendorRepository) List(ctx context.Context) ([]domain.Vendedor,
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	vendedores := []domain.Vendedor{}
 	for rows.Next() {

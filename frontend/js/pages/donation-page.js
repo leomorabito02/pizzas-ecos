@@ -57,9 +57,9 @@ export function initDonationPage(container = createAppContainer()) {
     }
 
     function updateDisplayedTotal() {
-        const val = parseFloat(montoInput?.value) || 0;
+        const val = Number.parseFloat(montoInput?.value) || 0;
         if (totalEl) {
-            totalEl.textContent = formatCurrency(val > 0 ? val : 0);
+            totalEl.textContent = formatCurrency(Math.max(val, 0));
         }
     }
 
@@ -97,7 +97,24 @@ export function initDonationPage(container = createAppContainer()) {
         if (e.target === modal) closeModal();
     });
 
-    form?.addEventListener('submit', async (e) => {
+    function resetDonationForm() {
+        form.reset();
+        if (paymentInput) paymentInput.value = '';
+        chipsContainer?.querySelectorAll('.chip-btn').forEach((b) => b.classList.remove('selected'));
+        updateDisplayedTotal();
+    }
+
+    function readDonationFormValues() {
+        const rawPhone = (telefonoInput?.value || '').replace(/\D/g, '');
+        return {
+            monto: Number.parseFloat(montoInput?.value),
+            paymentMethod: (paymentInput?.value || '').trim(),
+            nombre: (nombreInput?.value || '').trim(),
+            telefono: rawPhone ? Number.parseInt(rawPhone, 10) || 0 : 0
+        };
+    }
+
+    async function handleDonationSubmit(e) {
         e.preventDefault();
         if (isSubmitting) return;
         if (donationsDisabled) {
@@ -105,12 +122,7 @@ export function initDonationPage(container = createAppContainer()) {
             return;
         }
 
-        const monto = parseFloat(montoInput?.value);
-        const paymentMethod = (paymentInput?.value || '').trim();
-        const nombre = (nombreInput?.value || '').trim();
-        const rawPhone = (telefonoInput?.value || '').replace(/\D/g, '');
-        const telefono = rawPhone ? parseInt(rawPhone, 10) || 0 : 0;
-
+        const { monto, paymentMethod, nombre, telefono } = readDonationFormValues();
         const validationErr = validateDonationInput({ monto, paymentMethod, nombre, telefono });
         if (validationErr) {
             showToast(validationErr, 'warning');
@@ -125,24 +137,17 @@ export function initDonationPage(container = createAppContainer()) {
         };
 
         isSubmitting = true;
-        if (!pendingIdempotencyKey) {
-            pendingIdempotencyKey = generateIdempotencyKey();
-        }
+        pendingIdempotencyKey = pendingIdempotencyKey || generateIdempotencyKey();
         setButtonLoading(submitBtn, true);
 
         try {
             await api.donations.create(payload, { idempotencyKey: pendingIdempotencyKey });
             pendingIdempotencyKey = null;
             showToast('Donación registrada exitosamente', 'success');
-
             if (telefono > 0) {
                 openWhatsAppModal({ nombre, monto, paymentMethod, telefono });
             }
-
-            form.reset();
-            if (paymentInput) paymentInput.value = '';
-            chipsContainer?.querySelectorAll('.chip-btn').forEach((b) => b.classList.remove('selected'));
-            updateDisplayedTotal();
+            resetDonationForm();
         } catch (err) {
             if (err.status === 403) {
                 applyDonationsAvailability({ donaciones_habilitadas: false, mensaje_cierre: err.message }, null);
@@ -151,11 +156,11 @@ export function initDonationPage(container = createAppContainer()) {
         } finally {
             isSubmitting = false;
             setButtonLoading(submitBtn, false);
-            if (submitBtn && donationsDisabled) {
-                submitBtn.disabled = true;
-            }
+            if (submitBtn && donationsDisabled) submitBtn.disabled = true;
         }
-    });
+    }
+
+    form?.addEventListener('submit', handleDonationSubmit);
 
     async function loadDonationAccess() {
         try {
@@ -172,7 +177,7 @@ export function initDonationPage(container = createAppContainer()) {
 
     updateDisplayedTotal();
     preventActiveNavReload();
-    loadDonationAccess();
+    void loadDonationAccess();
 }
 
 if (typeof document !== 'undefined' && !window.__ECOS_TEST__) {

@@ -40,7 +40,9 @@ func TestCryptoService_EncryptDecryptAndHMAC(t *testing.T) {
 	if plain != "María García" {
 		t.Errorf("Decrypt() = %q, want María García", plain)
 	}
-	if svc.HMACField("María García") != svc.HMACField("María García") {
+	hmac1 := svc.HMACField("María García")
+	hmac2 := svc.HMACField("María García")
+	if hmac1 != hmac2 {
 		t.Error("HMACField() must be deterministic")
 	}
 }

@@ -21,6 +21,41 @@ func NewPostgresProductRepository(db *sql.DB, timeout time.Duration) *PostgresPr
 	return &PostgresProductRepository{db: db, timeout: timeout}
 }
 
+func attachComboComponents(ctx context.Context, ex DBTX, productos []domain.Producto) error {
+	var comboIDs []int
+	prodMap := make(map[int]*domain.Producto, len(productos))
+	for i := range productos {
+		prodMap[productos[i].ID] = &productos[i]
+		if productos[i].EsCombo {
+			comboIDs = append(comboIDs, productos[i].ID)
+		}
+	}
+	if len(comboIDs) == 0 {
+		return nil
+	}
+
+	compRows, err := ex.QueryContext(ctx, `
+		SELECT combo_id, producto_id, cantidad
+		FROM combo_productos
+		WHERE combo_id = ANY($1)
+	`, pq.Array(comboIDs))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = compRows.Close() }()
+
+	for compRows.Next() {
+		var comp domain.ComboProducto
+		if err := compRows.Scan(&comp.ComboID, &comp.ProductoID, &comp.Cantidad); err != nil {
+			return err
+		}
+		if p, ok := prodMap[comp.ComboID]; ok {
+			p.Componentes = append(p.Componentes, comp)
+		}
+	}
+	return compRows.Err()
+}
+
 func (r *PostgresProductRepository) ListActive(ctx context.Context) ([]domain.Producto, error) {
 	qCtx, cancel := withQueryTimeout(ctx, r.timeout)
 	defer cancel()
@@ -35,7 +70,7 @@ func (r *PostgresProductRepository) ListActive(ctx context.Context) ([]domain.Pr
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	productos := []domain.Producto{}
 	for rows.Next() {
@@ -49,40 +84,9 @@ func (r *PostgresProductRepository) ListActive(ctx context.Context) ([]domain.Pr
 		return nil, err
 	}
 
-	var comboIDs []int
-	prodMap := make(map[int]*domain.Producto, len(productos))
-	for i := range productos {
-		prodMap[productos[i].ID] = &productos[i]
-		if productos[i].EsCombo {
-			comboIDs = append(comboIDs, productos[i].ID)
-		}
+	if err := attachComboComponents(qCtx, ex, productos); err != nil {
+		return nil, err
 	}
-
-	if len(comboIDs) > 0 {
-		compRows, err := ex.QueryContext(qCtx, `
-			SELECT combo_id, producto_id, cantidad
-			FROM combo_productos
-			WHERE combo_id = ANY($1)
-		`, pq.Array(comboIDs))
-		if err != nil {
-			return nil, err
-		}
-		defer compRows.Close()
-
-		for compRows.Next() {
-			var comp domain.ComboProducto
-			if err := compRows.Scan(&comp.ComboID, &comp.ProductoID, &comp.Cantidad); err != nil {
-				return nil, err
-			}
-			if p, ok := prodMap[comp.ComboID]; ok {
-				p.Componentes = append(p.Componentes, comp)
-			}
-		}
-		if err := compRows.Err(); err != nil {
-			return nil, err
-		}
-	}
-
 	return productos, nil
 }
 

@@ -67,7 +67,9 @@ func execerFromContext(ctx context.Context, db *sql.DB) DBTX {
 // withQueryTimeout ensures standalone queries do not hang indefinitely if ctx has no deadline.
 func withQueryTimeout(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
 	if _, hasDeadline := ctx.Deadline(); hasDeadline {
-		return ctx, func() {}
+		return ctx, func() {
+			// No-op cancel: caller's context already carries a deadline.
+		}
 	}
 	if d <= 0 {
 		d = 10 * time.Second

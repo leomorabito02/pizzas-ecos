@@ -10,6 +10,8 @@ import (
 	"pizzas-ecos/internal/security"
 )
 
+const errCountSuperadminsFmt = "counting active superadmins: %w"
+
 type userService struct {
 	userRepo repository.UserRepository
 }
@@ -52,10 +54,11 @@ func (s *userService) UpdateUser(ctx context.Context, actorID, id int, username,
 
 	losingSuperadmin := strings.EqualFold(target.Rol, "superadmin") && target.Activo &&
 		(!strings.EqualFold(role, "superadmin") || (activo != nil && !*activo))
+
 	if losingSuperadmin {
 		count, err := s.userRepo.CountActiveByRole(ctx, "superadmin")
 		if err != nil {
-			return fmt.Errorf("counting active superadmins: %w", err)
+			return fmt.Errorf(errCountSuperadminsFmt, err)
 		}
 		if count <= 1 {
 			return fmt.Errorf("%w: debe quedar al menos un superadmin activo", domain.ErrValidation)
@@ -85,7 +88,7 @@ func (s *userService) SetUserActive(ctx context.Context, actorID, id int, activo
 		if strings.EqualFold(target.Rol, "superadmin") && target.Activo {
 			count, err := s.userRepo.CountActiveByRole(ctx, "superadmin")
 			if err != nil {
-				return fmt.Errorf("counting active superadmins: %w", err)
+				return fmt.Errorf(errCountSuperadminsFmt, err)
 			}
 			if count <= 1 {
 				return fmt.Errorf("%w: no se puede desactivar el último superadmin activo", domain.ErrValidation)
@@ -109,7 +112,7 @@ func (s *userService) DeleteUser(ctx context.Context, actorID, id int) error {
 	if strings.EqualFold(target.Rol, "superadmin") && target.Activo {
 		count, err := s.userRepo.CountActiveByRole(ctx, "superadmin")
 		if err != nil {
-			return fmt.Errorf("counting active superadmins: %w", err)
+			return fmt.Errorf(errCountSuperadminsFmt, err)
 		}
 		if count <= 1 {
 			return fmt.Errorf("%w: no se puede eliminar el último superadmin activo", domain.ErrValidation)

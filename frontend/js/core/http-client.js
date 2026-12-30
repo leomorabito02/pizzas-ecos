@@ -66,6 +66,114 @@ export class HttpClient {
         this._inFlight = new Map();
     }
 
+    _buildHeaders(isRead, options) {
+        const headers = {
+            Accept: 'application/json',
+            ...(options.body ? { 'Content-Type': 'application/json' } : undefined),
+            ...options.headers
+        };
+        if (!isRead) {
+            const csrfToken = getCookie(CSRF_COOKIE_NAME, this._cookieProvider());
+            if (csrfToken) {
+                headers[CSRF_HEADER_NAME] = csrfToken;
+            }
+        }
+        return headers;
+    }
+
+    async _parsePayload(response) {
+        const contentType = response.headers?.get?.('content-type') || '';
+        if (contentType.includes('application/json')) {
+            return response.json();
+        }
+        const text = await response.text();
+        return text ? { message: text } : null;
+    }
+
+    _throwForErrorStatus(response, payload, options) {
+        if (response.status === 401) {
+            this._storage.clearCacheByPrefix('');
+            if (typeof this._onUnauthorized === 'function' && !options.skipAuthRedirect) {
+                this._onUnauthorized();
+            }
+            throw new HttpError(payload?.message || 'Sesión expirada o no autorizada', 401, payload?.code);
+        }
+        if (response.status === 429) {
+            throw new HttpError(payload?.message || 'Demasiadas solicitudes. Intentá en unos segundos.', 429, payload?.code);
+        }
+        if (!response.ok) {
+            throw new HttpError(
+                payload?.message || payload?.error || `Error HTTP ${response.status}`,
+                response.status,
+                payload?.code
+            );
+        }
+    }
+
+    _updateCacheAfterSuccess(isRead, cacheKey, cacheTTL, options, payload) {
+        if (isRead && cacheTTL > 0) {
+            this._storage.setCache(cacheKey, payload, cacheTTL);
+        } else if (!isRead) {
+            const prefixes = options.invalidatePrefixes || [''];
+            prefixes.forEach((p) => this._storage.clearCacheByPrefix(p));
+        }
+    }
+
+    async _fetchOnce(endpoint, method, headers, options, externalSignal) {
+        const controller = new AbortController();
+        const timeoutMs = options.timeoutMs || this._config.requestTimeoutMs;
+        const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+        const onExternalAbort = () => controller.abort();
+
+        if (externalSignal) {
+            if (externalSignal.aborted) {
+                clearTimeout(timeoutId);
+                throw new DOMException('Request aborted', 'AbortError');
+            }
+            externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+        }
+
+        try {
+            return await this._fetch(`${this._config.apiBaseURL}${endpoint}`, {
+                method,
+                headers,
+                body: options.body,
+                credentials: 'same-origin',
+                signal: controller.signal
+            });
+        } finally {
+            clearTimeout(timeoutId);
+            externalSignal?.removeEventListener('abort', onExternalAbort);
+        }
+    }
+
+    async _executeWithRetries(endpoint, method, options, isRead, cacheKey, cacheTTL) {
+        const externalSignal = options.signal;
+        const headers = this._buildHeaders(isRead, options);
+        const maxAttempts = isRetrySafe(method, headers) ? (this._maxRetries + 1) : 1;
+
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+            try {
+                const response = await this._fetchOnce(endpoint, method, headers, options, externalSignal);
+                if (TRANSIENT_STATUSES.has(response.status) && attempt < maxAttempts) {
+                    await this._sleep(this._retryBaseDelayMs * Math.pow(2, attempt - 1), externalSignal);
+                    continue;
+                }
+                const payload = await this._parsePayload(response);
+                this._throwForErrorStatus(response, payload, options);
+                this._updateCacheAfterSuccess(isRead, cacheKey, cacheTTL, options, payload);
+                return payload;
+            } catch (err) {
+                const canRetryNetwork = (err instanceof TypeError) && attempt < maxAttempts && !externalSignal?.aborted;
+                if (canRetryNetwork) {
+                    await this._sleep(this._retryBaseDelayMs * Math.pow(2, attempt - 1), externalSignal);
+                    continue;
+                }
+                throw err;
+            }
+        }
+    }
+
     async request(endpoint, options = {}) {
         const method = (options.method || 'GET').toUpperCase();
         const isRead = method === 'GET';
@@ -83,109 +191,7 @@ export class HttpClient {
             return this._inFlight.get(cacheKey);
         }
 
-        const execute = async () => {
-            const externalSignal = options.signal;
-            const headers = {
-                Accept: 'application/json',
-                ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-                ...(options.headers || {})
-            };
-
-            if (!isRead) {
-                const csrfToken = getCookie(CSRF_COOKIE_NAME, this._cookieProvider());
-                if (csrfToken) {
-                    headers[CSRF_HEADER_NAME] = csrfToken;
-                }
-            }
-
-            const maxAttempts = isRetrySafe(method, headers) ? (this._maxRetries + 1) : 1;
-
-            for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-                const controller = new AbortController();
-                const timeoutMs = options.timeoutMs || this._config.requestTimeoutMs;
-                const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-
-                const onExternalAbort = () => controller.abort();
-                if (externalSignal) {
-                    if (externalSignal.aborted) {
-                        clearTimeout(timeoutId);
-                        throw new DOMException('Request aborted', 'AbortError');
-                    }
-                    externalSignal.addEventListener('abort', onExternalAbort, { once: true });
-                }
-
-                try {
-                    const response = await this._fetch(`${this._config.apiBaseURL}${endpoint}`, {
-                        method,
-                        headers,
-                        body: options.body,
-                        credentials: 'same-origin',
-                        signal: controller.signal
-                    });
-
-                    if (TRANSIENT_STATUSES.has(response.status) && attempt < maxAttempts) {
-                        clearTimeout(timeoutId);
-                        externalSignal?.removeEventListener('abort', onExternalAbort);
-                        await this._sleep(this._retryBaseDelayMs * Math.pow(2, attempt - 1), externalSignal);
-                        continue;
-                    }
-
-                    const contentType = response.headers?.get?.('content-type') || '';
-                    let payload = null;
-                    if (contentType.includes('application/json')) {
-                        payload = await response.json();
-                    } else {
-                        const text = await response.text();
-                        payload = text ? { message: text } : null;
-                    }
-
-                    if (response.status === 401) {
-                        this._storage.clearCacheByPrefix('');
-                        if (typeof this._onUnauthorized === 'function' && !options.skipAuthRedirect) {
-                            this._onUnauthorized();
-                        }
-                        throw new HttpError(payload?.message || 'Sesión expirada o no autorizada', 401, payload?.code);
-                    }
-
-                    if (response.status === 429) {
-                        throw new HttpError(payload?.message || 'Demasiadas solicitudes. Intentá en unos segundos.', 429, payload?.code);
-                    }
-
-                    if (!response.ok) {
-                        throw new HttpError(
-                            payload?.message || payload?.error || `Error HTTP ${response.status}`,
-                            response.status,
-                            payload?.code
-                        );
-                    }
-
-                    if (isRead && cacheTTL > 0) {
-                        this._storage.setCache(cacheKey, payload, cacheTTL);
-                    } else if (!isRead) {
-                        const prefixes = options.invalidatePrefixes || [''];
-                        prefixes.forEach((p) => this._storage.clearCacheByPrefix(p));
-                    }
-
-                    return payload;
-                } catch (err) {
-                    const isNetworkFailure = err instanceof TypeError;
-                    if (isNetworkFailure && attempt < maxAttempts && !externalSignal?.aborted) {
-                        clearTimeout(timeoutId);
-                        externalSignal?.removeEventListener('abort', onExternalAbort);
-                        await this._sleep(this._retryBaseDelayMs * Math.pow(2, attempt - 1), externalSignal);
-                        continue;
-                    }
-                    throw err;
-                } finally {
-                    clearTimeout(timeoutId);
-                    if (externalSignal) {
-                        externalSignal.removeEventListener('abort', onExternalAbort);
-                    }
-                }
-            }
-        };
-
-        const promise = execute();
+        const promise = this._executeWithRetries(endpoint, method, options, isRead, cacheKey, cacheTTL);
         if (isRead && !options.signal) {
             this._inFlight.set(cacheKey, promise);
             const cleanup = () => this._inFlight.delete(cacheKey);

@@ -7,7 +7,50 @@ import { applyTheme, getSavedTheme, syncThemeToggleButtons, toggleTheme } from '
 export function clearChildren(node) {
     if (!node) return;
     while (node.firstChild) {
-        node.removeChild(node.firstChild);
+        node.firstChild.remove();
+    }
+}
+
+const BOOLEAN_DOM_PROPS = new Set(['checked', 'disabled', 'selected']);
+
+function applyDataset(node, datasetObj) {
+    for (const [dk, dv] of Object.entries(datasetObj)) {
+        if (dv !== undefined && dv !== null) {
+            node.dataset[dk] = String(dv);
+        }
+    }
+}
+
+const SPECIAL_ATTR_HANDLERS = {
+    className: (node, value) => { node.className = String(value); },
+    text: (node, value) => { node.textContent = String(value); },
+    dataset: (node, value) => { if (typeof value === 'object') applyDataset(node, value); },
+    style: (node, value) => { if (typeof value === 'object') Object.assign(node.style, value); }
+};
+
+function applyElementAttr(node, key, value) {
+    if (value === undefined || value === null || value === false) return;
+    if (SPECIAL_ATTR_HANDLERS[key]) {
+        SPECIAL_ATTR_HANDLERS[key](node, value);
+        return;
+    }
+    if (key === 'value' && ('value' in node)) {
+        node.value = String(value);
+    } else if (BOOLEAN_DOM_PROPS.has(key) && (key in node)) {
+        node[key] = Boolean(value);
+    } else if (key.startsWith('on') && typeof value === 'function') {
+        node.addEventListener(key.slice(2).toLowerCase(), value);
+    } else {
+        node.setAttribute(key, value === true ? '' : String(value));
+    }
+}
+
+function appendElementChild(node, child) {
+    if (child === undefined || child === null || child === false) return;
+    if (typeof child === 'string' || typeof child === 'number') {
+        node.appendChild(document.createTextNode(String(child)));
+    } else {
+        node.appendChild(child);
     }
 }
 
@@ -18,44 +61,12 @@ export function el(tag, attrs = {}, children = []) {
     const node = document.createElement(tag);
 
     for (const [key, value] of Object.entries(attrs || {})) {
-        if (value === undefined || value === null || value === false) continue;
-        if (key === 'className') {
-            node.className = String(value);
-        } else if (key === 'text') {
-            node.textContent = String(value);
-        } else if (key === 'dataset' && typeof value === 'object') {
-            for (const [dk, dv] of Object.entries(value)) {
-                if (dv !== undefined && dv !== null) {
-                    node.dataset[dk] = String(dv);
-                }
-            }
-        } else if (key === 'style' && typeof value === 'object') {
-            Object.assign(node.style, value);
-        } else if (key === 'value' && ('value' in node)) {
-            node.value = String(value);
-        } else if (key === 'checked' && ('checked' in node)) {
-            node.checked = Boolean(value);
-        } else if (key === 'disabled' && ('disabled' in node)) {
-            node.disabled = Boolean(value);
-        } else if (key === 'selected' && ('selected' in node)) {
-            node.selected = Boolean(value);
-        } else if (key.startsWith('on') && typeof value === 'function') {
-            node.addEventListener(key.slice(2).toLowerCase(), value);
-        } else if (value === true) {
-            node.setAttribute(key, '');
-        } else {
-            node.setAttribute(key, String(value));
-        }
+        applyElementAttr(node, key, value);
     }
 
     const list = Array.isArray(children) ? children : [children];
     for (const child of list) {
-        if (child === undefined || child === null || child === false) continue;
-        if (typeof child === 'string' || typeof child === 'number') {
-            node.appendChild(document.createTextNode(String(child)));
-        } else {
-            node.appendChild(child);
-        }
+        appendElementChild(node, child);
     }
 
     return node;
@@ -70,11 +81,11 @@ export function icon(name, style = null, title = null) {
 
 export function escapeHtml(str) {
     return String(str ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
 }
 
 export function debounce(fn, waitMs = 180) {
@@ -111,15 +122,23 @@ export function formatEstado(estado) {
 export function parseArgentinoFloat(value) {
     if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
     if (!value) return 0;
-    const str = String(value).trim().replace('$', '').replace(/\./g, '').replace(',', '.');
-    return parseFloat(str) || 0;
+    const str = String(value).trim().replace('$', '').replaceAll('.', '').replace(',', '.');
+    return Number.parseFloat(str) || 0;
 }
+
+let fallbackIdSeq = 0;
 
 export function generateIdempotencyKey() {
     if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
         return crypto.randomUUID();
     }
-    return `idem-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+        const buf = new Uint32Array(2);
+        crypto.getRandomValues(buf);
+        return `idem-${Date.now().toString(36)}-${buf[0].toString(36)}${buf[1].toString(36)}`;
+    }
+    fallbackIdSeq += 1;
+    return `idem-${Date.now().toString(36)}-${fallbackIdSeq.toString(36)}`;
 }
 
 export function getCookie(name, cookieSource = document.cookie) {
@@ -146,6 +165,75 @@ function getCurrentPageFile() {
     return seg === '' ? 'index.html' : seg;
 }
 
+function createMoreNavBackdrop(moreBtn) {
+    const currentFile = getCurrentPageFile();
+    const isCurrentAdmin = currentFile === 'admin.html' || currentFile === 'login.html';
+
+    const grid = el('div', { className: 'nav-more-grid' }, MORE_NAV_ITEMS.map((item) => {
+        const isActive = item.href === currentFile || (item.href === 'login.html' && isCurrentAdmin);
+        return el('a', {
+            href: item.href,
+            className: `nav-more-item${isActive ? ' active' : ''}`
+        }, [
+            icon(item.icon),
+            el('span', { text: item.label })
+        ]);
+    }));
+
+    const closeBtn = el('button', {
+        type: 'button',
+        className: 'nav-more-close',
+        ariaLabel: 'Cerrar menú'
+    }, [icon('close')]);
+
+    const mobileThemeBtn = el('button', {
+        type: 'button',
+        className: 'nav-more-theme-btn',
+        dataset: { themeToggle: 'mobile' },
+        ariaPressed: 'false'
+    }, [
+        icon('dark_mode'),
+        el('span', { dataset: { themeLabel: 'true' }, text: 'Modo oscuro' })
+    ]);
+    mobileThemeBtn.addEventListener('click', () => {
+        toggleTheme();
+    });
+
+    const sheet = el('div', {
+        className: 'nav-more-sheet',
+        role: 'dialog',
+        ariaModal: 'true',
+        ariaLabel: 'Menú de navegación'
+    }, [
+        el('div', { className: 'nav-more-header' }, [
+            el('span', { className: 'nav-more-title', text: 'Menú' }),
+            closeBtn
+        ]),
+        grid,
+        mobileThemeBtn
+    ]);
+
+    const backdrop = el('div', { id: 'navMoreBackdrop', className: 'nav-more-backdrop hidden' }, [sheet]);
+    document.body.appendChild(backdrop);
+
+    const closeDrawer = () => {
+        backdrop.classList.add('hidden');
+        moreBtn.setAttribute('aria-expanded', 'false');
+        syncScrollLock();
+    };
+
+    closeBtn.addEventListener('click', closeDrawer);
+    backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) closeDrawer();
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !backdrop.classList.contains('hidden')) {
+            closeDrawer();
+        }
+    });
+    return backdrop;
+}
+
 function initMoreNavDrawer() {
     if (typeof document === 'undefined') return;
     const moreBtn = document.querySelector('.nav-more-btn');
@@ -154,71 +242,7 @@ function initMoreNavDrawer() {
 
     let backdrop = document.getElementById('navMoreBackdrop');
     if (!backdrop) {
-        const currentFile = getCurrentPageFile();
-        const isCurrentAdmin = currentFile === 'admin.html' || currentFile === 'login.html';
-
-        const grid = el('div', { className: 'nav-more-grid' }, MORE_NAV_ITEMS.map((item) => {
-            const isActive = item.href === currentFile || (item.href === 'login.html' && isCurrentAdmin);
-            return el('a', {
-                href: item.href,
-                className: `nav-more-item${isActive ? ' active' : ''}`
-            }, [
-                icon(item.icon),
-                el('span', { text: item.label })
-            ]);
-        }));
-
-        const closeBtn = el('button', {
-            type: 'button',
-            className: 'nav-more-close',
-            ariaLabel: 'Cerrar menú'
-        }, [icon('close')]);
-
-        const mobileThemeBtn = el('button', {
-            type: 'button',
-            className: 'nav-more-theme-btn',
-            dataset: { themeToggle: 'mobile' },
-            ariaPressed: 'false'
-        }, [
-            icon('dark_mode'),
-            el('span', { dataset: { themeLabel: 'true' }, text: 'Modo oscuro' })
-        ]);
-        mobileThemeBtn.addEventListener('click', () => {
-            toggleTheme();
-        });
-
-        const sheet = el('div', {
-            className: 'nav-more-sheet',
-            role: 'dialog',
-            ariaModal: 'true',
-            ariaLabel: 'Menú de navegación'
-        }, [
-            el('div', { className: 'nav-more-header' }, [
-                el('span', { className: 'nav-more-title', text: 'Menú' }),
-                closeBtn
-            ]),
-            grid,
-            mobileThemeBtn
-        ]);
-
-        backdrop = el('div', { id: 'navMoreBackdrop', className: 'nav-more-backdrop hidden' }, [sheet]);
-        document.body.appendChild(backdrop);
-
-        const closeDrawer = () => {
-            backdrop.classList.add('hidden');
-            moreBtn.setAttribute('aria-expanded', 'false');
-            syncScrollLock();
-        };
-
-        closeBtn.addEventListener('click', closeDrawer);
-        backdrop.addEventListener('click', (e) => {
-            if (e.target === backdrop) closeDrawer();
-        });
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && !backdrop.classList.contains('hidden')) {
-                closeDrawer();
-            }
-        });
+        backdrop = createMoreNavBackdrop(moreBtn);
     }
 
     moreBtn.addEventListener('click', (e) => {
