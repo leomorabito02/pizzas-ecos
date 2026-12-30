@@ -119,6 +119,7 @@ func New(deps Dependencies) http.Handler {
 	if deps.GlobalLimiter != nil {
 		handler = deps.GlobalLimiter.Middleware(deps.TrustedProxies)(handler)
 	}
+	handler = middleware.GzipMiddleware(handler)
 	handler = middleware.LoggingMiddleware(deps.TrustedProxies)(handler)
 	handler = middleware.CORSMiddleware(deps.AllowedOrigins)(handler)
 	handler = middleware.SecurityHeadersMiddleware(handler)

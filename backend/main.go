@@ -70,13 +70,14 @@ func main() {
 	auditRepo := repository.NewPostgresAuditRepository(db, cfg.QueryTimeout)
 	idempotencyRepo := repository.NewPostgresIdempotencyRepository(db, cfg.QueryTimeout)
 
-	// Services
+	// Services (shared 20s TTL catalog cache invalidated immediately on admin mutations)
+	catalogCache := service.NewCatalogCache(20 * time.Second)
 	saleSvc := service.NewSaleService(txManager, saleRepo, productRepo, vendorRepo, customerRepo, donationRepo)
-	productSvc := service.NewProductService(txManager, productRepo)
-	vendorSvc := service.NewVendorService(vendorRepo)
+	productSvc := service.NewCachedProductService(txManager, productRepo, catalogCache)
+	vendorSvc := service.NewCachedVendorService(vendorRepo, catalogCache)
 	userSvc := service.NewUserService(userRepo)
 	authSvc := service.NewAuthService(userRepo, jwtManager)
-	dataSvc := service.NewDataService(txManager, vendorRepo, customerRepo, productRepo, adminRepo, configRepo)
+	dataSvc := service.NewCachedDataService(txManager, vendorRepo, customerRepo, productRepo, adminRepo, configRepo, catalogCache)
 	donationSvc := service.NewDonationService(donationRepo)
 	auditSvc := service.NewAuditService(auditRepo)
 	auditRec := controller.NewAuditRecorder(auditSvc, cfg.TrustedProxies)

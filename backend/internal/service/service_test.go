@@ -473,6 +473,37 @@ func TestSaleService_UpdateSale_PropagatesOptimisticLockConflict(t *testing.T) {
 	}
 }
 
+type countingProductRepo struct {
+	mockProductRepo
+	listCalls int
+}
+
+func (c *countingProductRepo) ListActive(ctx context.Context) ([]domain.Producto, error) {
+	c.listCalls++
+	return []domain.Producto{{ID: 1, TipoPizza: "Muzza", Precio: 4000}}, nil
+}
+
+func TestCachedProductService_CachesAndInvalidatesOnMutation(t *testing.T) {
+	// Arrange
+	repo := &countingProductRepo{}
+	cache := NewCatalogCache(30 * time.Second)
+	svc := NewCachedProductService(&fakeTxManager{}, repo, cache)
+
+	// Act: two consecutive reads -> only 1 DB call
+	_, _ = svc.ListProducts(context.Background())
+	_, _ = svc.ListProducts(context.Background())
+	if repo.listCalls != 1 {
+		t.Fatalf("expected 1 DB call before invalidation, got %d", repo.listCalls)
+	}
+
+	// Act: mutation invalidates cache -> next read hits DB again
+	_, _ = svc.CreateProduct(context.Background(), &domain.CreateProductRequest{TipoPizza: "Napo", Precio: 4500})
+	_, _ = svc.ListProducts(context.Background())
+	if repo.listCalls != 2 {
+		t.Errorf("expected 2 DB calls after invalidation, got %d", repo.listCalls)
+	}
+}
+
 func TestSaleService_GetVendorDashboard(t *testing.T) {
 	// Arrange
 	saleRepo := &mockSaleRepo{

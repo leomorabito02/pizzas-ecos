@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 
 	"pizzas-ecos/internal/domain"
 	"pizzas-ecos/internal/repository"
@@ -202,16 +203,75 @@ func (s *saleService) upsertCustomer(ctx context.Context, vendedorID int, name s
 }
 
 func (s *saleService) GetStatistics(ctx context.Context, limit, offset int) (map[string]interface{}, error) {
-	resumen, err := s.saleRepo.GetSummary(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("getting summary: %w", err)
+	qCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	var (
+		resumen    map[string]interface{}
+		donSummary domain.DonationSummary
+		vendedores []map[string]interface{}
+		ventas     []domain.VentaStats
+		firstErr   error
+		errOnce    sync.Once
+		wg         sync.WaitGroup
+	)
+	setErr := func(err error) {
+		if err != nil {
+			errOnce.Do(func() {
+				firstErr = err
+				cancel()
+			})
+		}
 	}
 
-	if s.donationRepo != nil {
-		donSummary, err := s.donationRepo.GetSummary(ctx)
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		r, err := s.saleRepo.GetSummary(qCtx)
 		if err != nil {
-			return nil, fmt.Errorf("getting donations summary: %w", err)
+			setErr(fmt.Errorf("getting summary: %w", err))
+			return
 		}
+		resumen = r
+	}()
+	go func() {
+		defer wg.Done()
+		v, err := s.saleRepo.GetVendorsWithStats(qCtx)
+		if err != nil {
+			setErr(fmt.Errorf("getting vendors stats: %w", err))
+			return
+		}
+		vendedores = v
+	}()
+	go func() {
+		defer wg.Done()
+		v, err := s.saleRepo.GetAllSales(qCtx, false, limit, offset, 0)
+		if err != nil {
+			setErr(fmt.Errorf("getting sales list: %w", err))
+			return
+		}
+		ventas = v
+	}()
+
+	if s.donationRepo != nil {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ds, err := s.donationRepo.GetSummary(qCtx)
+			if err != nil {
+				setErr(fmt.Errorf("getting donations summary: %w", err))
+				return
+			}
+			donSummary = ds
+		}()
+	}
+
+	wg.Wait()
+	if firstErr != nil {
+		return nil, firstErr
+	}
+
+	if s.donationRepo != nil && resumen != nil {
 		resumen["donaciones_cantidad"] = donSummary.Count
 		resumen["donaciones_efectivo"] = donSummary.Efectivo
 		resumen["donaciones_transferencia"] = donSummary.Transferencia
@@ -221,16 +281,6 @@ func (s *saleService) GetStatistics(ctx context.Context, limit, offset int) (map
 		if tot, ok := resumen["total_cobrado"].(float64); ok {
 			resumen["total_cobrado"] = tot + donSummary.Total
 		}
-	}
-
-	vendedores, err := s.saleRepo.GetVendorsWithStats(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("getting vendors stats: %w", err)
-	}
-
-	ventas, err := s.saleRepo.GetAllSales(ctx, false, limit, offset, 0)
-	if err != nil {
-		return nil, fmt.Errorf("getting sales list: %w", err)
 	}
 
 	return map[string]interface{}{

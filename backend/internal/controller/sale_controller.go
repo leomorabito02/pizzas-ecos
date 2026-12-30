@@ -113,7 +113,7 @@ func (c *SaleController) GetStatistics(w http.ResponseWriter, r *http.Request) {
 // ListAll handles GET /api/v1/ventas/todas.
 func (c *SaleController) ListAll(w http.ResponseWriter, r *http.Request) {
 	limit, offset := parsePagination(r)
-	vendedor := sanitizer.Text(r.URL.Query().Get("vendedor"))
+	vendedor := validator.SanitizeSearchQuery(r.URL.Query().Get("vendedor"), 100)
 
 	ventas, err := c.saleService.GetAllSales(r.Context(), limit, offset, vendedor)
 	if err != nil {
@@ -131,9 +131,9 @@ func (c *SaleController) ListAll(w http.ResponseWriter, r *http.Request) {
 // ListDeliveries handles GET /api/v1/ventas/entregas?q=&estado=&tipo_entrega=.
 func (c *SaleController) ListDeliveries(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	search := sanitizer.Text(q.Get("q"))
-	estado := sanitizer.Enum(q.Get("estado"))
-	tipoEntrega := sanitizer.Enum(q.Get("tipo_entrega"))
+	search := validator.SanitizeSearchQuery(q.Get("q"), 100)
+	estado := sanitizer.Enum(validator.SanitizeSearchQuery(q.Get("estado"), 30))
+	tipoEntrega := sanitizer.Enum(validator.SanitizeSearchQuery(q.Get("tipo_entrega"), 30))
 
 	resp, err := c.saleService.GetDeliveries(r.Context(), search, estado, tipoEntrega)
 	if err != nil {

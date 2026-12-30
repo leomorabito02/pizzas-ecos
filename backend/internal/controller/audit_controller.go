@@ -7,8 +7,8 @@ import (
 
 	"pizzas-ecos/internal/domain"
 	"pizzas-ecos/internal/logger"
-	"pizzas-ecos/internal/sanitizer"
 	"pizzas-ecos/internal/service"
+	"pizzas-ecos/internal/validator"
 )
 
 // AuditController handles superadmin queries over the immutable audit log trail.
@@ -33,8 +33,8 @@ func (c *AuditController) List(w http.ResponseWriter, r *http.Request) {
 
 	filter := domain.AuditLogFilter{
 		UsuarioID: usuarioID,
-		Accion:    strings.ToUpper(sanitizer.Text(q.Get("accion"))),
-		Entidad:   strings.ToLower(sanitizer.Text(q.Get("entidad"))),
+		Accion:    strings.ToUpper(validator.SanitizeSearchQuery(q.Get("accion"), 80)),
+		Entidad:   strings.ToLower(validator.SanitizeSearchQuery(q.Get("entidad"), 80)),
 		Limit:     limit,
 		Offset:    offset,
 	}

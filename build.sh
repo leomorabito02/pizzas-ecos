@@ -20,6 +20,7 @@ fi
 
 cat > frontend/_redirects <<EOF
 /api/*  ${TARGET_BACKEND}/api/:splat  200!
+/*      /404.html                     404
 EOF
 
 echo "Configured Netlify /api/* proxy -> ${TARGET_BACKEND}"

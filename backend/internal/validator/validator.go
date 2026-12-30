@@ -170,6 +170,9 @@ func SanitizeAndValidateUpdateSale(req *domain.UpdateSaleRequest) *Result {
 	if req.VendedorID != nil && *req.VendedorID <= 0 {
 		res.Add("vendedor_id", "ID de vendedor inválido")
 	}
+	if req.Version != nil && *req.Version <= 0 {
+		res.Add("version", "versión de venta inválida")
+	}
 	if !allowedUpdatePayments[req.PaymentMethod] {
 		res.Add("payment_method", "método de pago inválido")
 	}
@@ -184,6 +187,8 @@ func SanitizeAndValidateUpdateSale(req *domain.UpdateSaleRequest) *Result {
 			res.Add("cliente", "el cliente no puede estar vacío")
 		} else if len([]rune(cleaned)) < 2 || len([]rune(cleaned)) > 100 {
 			res.Add("cliente", "nombre de cliente debe tener entre 2 y 100 caracteres")
+		} else if !isValidPersonName(cleaned) {
+			res.Add("cliente", "nombre de cliente contiene caracteres inválidos")
 		}
 	}
 
@@ -193,6 +198,9 @@ func SanitizeAndValidateUpdateSale(req *domain.UpdateSaleRequest) *Result {
 
 	if len(req.Productos) > MaxItemsPerSale {
 		res.Add("productos", fmt.Sprintf("demasiados productos (máximo %d)", MaxItemsPerSale))
+	}
+	if len(req.ProductosEliminar) > MaxItemsPerSale {
+		res.Add("productos_eliminar", fmt.Sprintf("demasiados productos a eliminar (máximo %d)", MaxItemsPerSale))
 	}
 	for i, item := range req.Productos {
 		if item.ProductoID <= 0 {
@@ -431,6 +439,8 @@ func SanitizeAndValidateCreateDonation(req *domain.CreateDonationRequest) *Resul
 
 	if len([]rune(req.Nombre)) > 100 {
 		res.Add("nombre", "nombre del donante demasiado largo (máximo 100 caracteres)")
+	} else if req.Nombre != "" && !isValidPersonName(req.Nombre) {
+		res.Add("nombre", "nombre del donante contiene caracteres inválidos")
 	}
 
 	validatePhone(int(req.Telefono), "telefono", res)
@@ -444,6 +454,16 @@ func SanitizeAndValidateCreateDonation(req *domain.CreateDonationRequest) *Resul
 	}
 
 	return res
+}
+
+// SanitizeSearchQuery trims, strips HTML/control chars, and caps free-text search terms.
+func SanitizeSearchQuery(raw string, maxRunes int) string {
+	clean := sanitizer.Text(raw)
+	runes := []rune(clean)
+	if maxRunes > 0 && len(runes) > maxRunes {
+		return string(runes[:maxRunes])
+	}
+	return clean
 }
 
 // ClampPagination bounds limit and page into safe ranges to prevent excessive query scans.

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	"pizzas-ecos/internal/domain"
 	"pizzas-ecos/internal/repository"
@@ -15,6 +16,7 @@ type dataService struct {
 	productRepo  repository.ProductRepository
 	adminRepo    repository.AdminRepository
 	configRepo   repository.ConfigRepository
+	cache        *CatalogCache
 }
 
 // NewDataService constructs a DataService.
@@ -36,29 +38,110 @@ func NewDataService(
 	}
 }
 
+// NewCachedDataService constructs a DataService backed by a shared short-TTL CatalogCache.
+func NewCachedDataService(
+	txManager repository.TxManager,
+	vendorRepo repository.VendorRepository,
+	customerRepo repository.CustomerRepository,
+	productRepo repository.ProductRepository,
+	adminRepo repository.AdminRepository,
+	configRepo repository.ConfigRepository,
+	cache *CatalogCache,
+) DataService {
+	return &dataService{
+		txManager:    txManager,
+		vendorRepo:   vendorRepo,
+		customerRepo: customerRepo,
+		productRepo:  productRepo,
+		adminRepo:    adminRepo,
+		configRepo:   configRepo,
+		cache:        cache,
+	}
+}
+
+// GetInitialData fetches vendors, customers-by-vendor, active products, and event config in parallel.
 func (s *dataService) GetInitialData(ctx context.Context) (*domain.DataResponse, error) {
-	vendedores, err := s.vendorRepo.List(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("listing vendors: %w", err)
-	}
+	qCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
 
-	clientesPorVendedor, err := s.customerRepo.GetByVendor(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("listing customers by vendor: %w", err)
-	}
-
-	productos, err := s.productRepo.ListActive(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("listing products: %w", err)
-	}
-
-	var eventCfg domain.EventConfig
-	if s.configRepo != nil {
-		cfg, err := s.configRepo.GetEventConfig(ctx)
+	var (
+		vendedores          []domain.Vendedor
+		clientesPorVendedor map[string][]domain.Cliente
+		productos           []domain.Producto
+		eventCfg            domain.EventConfig
+		firstErr            error
+		errOnce             sync.Once
+		wg                  sync.WaitGroup
+	)
+	setErr := func(err error) {
 		if err != nil {
-			return nil, fmt.Errorf("getting event config: %w", err)
+			errOnce.Do(func() {
+				firstErr = err
+				cancel()
+			})
 		}
-		eventCfg = cfg
+	}
+
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		if cached, ok := s.cache.GetVendors(); ok {
+			vendedores = cached
+			return
+		}
+		v, err := s.vendorRepo.List(qCtx)
+		if err != nil {
+			setErr(fmt.Errorf("listing vendors: %w", err))
+			return
+		}
+		s.cache.SetVendors(v)
+		vendedores = v
+	}()
+	go func() {
+		defer wg.Done()
+		c, err := s.customerRepo.GetByVendor(qCtx)
+		if err != nil {
+			setErr(fmt.Errorf("listing customers by vendor: %w", err))
+			return
+		}
+		clientesPorVendedor = c
+	}()
+	go func() {
+		defer wg.Done()
+		if cached, ok := s.cache.GetProducts(); ok {
+			productos = cached
+			return
+		}
+		p, err := s.productRepo.ListActive(qCtx)
+		if err != nil {
+			setErr(fmt.Errorf("listing products: %w", err))
+			return
+		}
+		s.cache.SetProducts(p)
+		productos = p
+	}()
+
+	if s.configRepo != nil {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if cached, ok := s.cache.GetConfig(); ok {
+				eventCfg = cached
+				return
+			}
+			cfg, err := s.configRepo.GetEventConfig(qCtx)
+			if err != nil {
+				setErr(fmt.Errorf("getting event config: %w", err))
+				return
+			}
+			s.cache.SetConfig(cfg)
+			eventCfg = cfg
+		}()
+	}
+
+	wg.Wait()
+	if firstErr != nil {
+		return nil, firstErr
 	}
 
 	return &domain.DataResponse{
@@ -73,7 +156,15 @@ func (s *dataService) GetEventConfig(ctx context.Context) (domain.EventConfig, e
 	if s.configRepo == nil {
 		return domain.EventConfig{}, nil
 	}
-	return s.configRepo.GetEventConfig(ctx)
+	if cached, ok := s.cache.GetConfig(); ok {
+		return cached, nil
+	}
+	cfg, err := s.configRepo.GetEventConfig(ctx)
+	if err != nil {
+		return domain.EventConfig{}, err
+	}
+	s.cache.SetConfig(cfg)
+	return cfg, nil
 }
 
 func (s *dataService) UpdateEventConfig(ctx context.Context, req *domain.UpdateEventConfigRequest) (domain.EventConfig, error) {
@@ -87,12 +178,17 @@ func (s *dataService) UpdateEventConfig(ctx context.Context, req *domain.UpdateE
 	if err != nil {
 		return domain.EventConfig{}, fmt.Errorf("saving event config: %w", err)
 	}
+	s.cache.SetConfig(cfg)
 	return cfg, nil
 }
 
-// ClearDatabase removes operational data atomically inside a transaction while preserving users.
+// ClearDatabase removes operational data atomically inside a transaction while preserving users and audit logs.
 func (s *dataService) ClearDatabase(ctx context.Context) error {
-	return s.txManager.WithTx(ctx, func(txCtx context.Context) error {
+	err := s.txManager.WithTx(ctx, func(txCtx context.Context) error {
 		return s.adminRepo.ClearOperationalData(txCtx)
 	})
+	if err == nil {
+		s.cache.InvalidateAll()
+	}
+	return err
 }

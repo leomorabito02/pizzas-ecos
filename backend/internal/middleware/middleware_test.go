@@ -2,7 +2,9 @@ package middleware
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -250,5 +252,33 @@ func TestIdempotencyMiddleware_ReplaysDuplicateRequests(t *testing.T) {
 	}
 	if recBad.Code != http.StatusBadRequest {
 		t.Errorf("invalid key status = %d, want 400", recBad.Code)
+	}
+}
+
+func TestGzipMiddleware_CompressesWhenAccepted(t *testing.T) {
+	// Arrange
+	h := GzipMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"hello":"world","payload":"compressed_json_response"}`))
+	}))
+
+	// Act: with Accept-Encoding: gzip
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/data", nil)
+	req.Header.Set("Accept-Encoding", "gzip, deflate")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	// Assert
+	if rec.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatalf("expected Content-Encoding: gzip, got %q", rec.Header().Get("Content-Encoding"))
+	}
+	gr, err := gzip.NewReader(rec.Body)
+	if err != nil {
+		t.Fatalf("gzip.NewReader error: %v", err)
+	}
+	defer gr.Close()
+	decoded, err := io.ReadAll(gr)
+	if err != nil || string(decoded) != `{"hello":"world","payload":"compressed_json_response"}` {
+		t.Errorf("decoded body = %q, err = %v", string(decoded), err)
 	}
 }
