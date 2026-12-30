@@ -630,10 +630,10 @@ export function initStatsPage(container = createAppContainer()) {
     const loadDonaciones = (opts = {}) => fetchStatsDonations(dom, state, api, updateDonationsPagination, opts);
 
     bindDonationsPagination(state, updateDonationsPagination, loadDonaciones);
-    bindStatsSubtabs(() => { if (!state.donationsLoaded) void loadDonaciones(); });
+    bindStatsSubtabs(() => { if (!state.donationsLoaded) loadDonaciones().catch(() => {}); });
     preventActiveNavReload();
-    void auth.syncFooterStatus(dom.footerUserBadge);
-    void loadData({ reloadGeneralStats: true });
+    auth.syncFooterStatus(dom.footerUserBadge).catch(() => {});
+    loadData({ reloadGeneralStats: true }).catch(() => {});
 
     return { state, loadData };
 }

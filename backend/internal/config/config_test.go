@@ -71,3 +71,41 @@ func TestLoadFromEnv_RejectsMissingOrWeakSecrets(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadFromEnv_DefaultsInDevelopment(t *testing.T) {
+	// Arrange
+	env := validEnvMap()
+	delete(env, "GO_ENV")
+	delete(env, "PORT")
+	delete(env, "CORS_ALLOWED_ORIGINS")
+	env["ENV"] = ""
+
+	// Act
+	cfg, err := LoadFromEnv(func(k string) string { return env[k] })
+
+	// Assert
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.Env != "development" || cfg.Port != defaultPort || len(cfg.CORSAllowedOrigins) == 0 {
+		t.Errorf("unexpected defaults: env=%q port=%q origins=%d", cfg.Env, cfg.Port, len(cfg.CORSAllowedOrigins))
+	}
+}
+
+func TestEnsurePgBouncerCompatibleDSN(t *testing.T) {
+	// Arrange & Act
+	already := ensurePgBouncerCompatibleDSN("postgres://u:p@h/db?binary_parameters=yes")
+	urlAdded := ensurePgBouncerCompatibleDSN("postgres://u:p@h/db?sslmode=require")
+	kvAdded := ensurePgBouncerCompatibleDSN("host=localhost dbname=test")
+
+	// Assert
+	if already != "postgres://u:p@h/db?binary_parameters=yes" {
+		t.Errorf("already = %q", already)
+	}
+	if !strings.Contains(urlAdded, "binary_parameters=yes") || !strings.Contains(urlAdded, "sslmode=require") {
+		t.Errorf("urlAdded = %q", urlAdded)
+	}
+	if !strings.HasSuffix(kvAdded, "binary_parameters=yes") {
+		t.Errorf("kvAdded = %q", kvAdded)
+	}
+}

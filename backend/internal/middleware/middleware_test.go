@@ -282,3 +282,133 @@ func TestGzipMiddleware_CompressesWhenAccepted(t *testing.T) {
 		t.Errorf("decoded body = %q, err = %v", string(decoded), err)
 	}
 }
+
+type fakeActiveChecker struct {
+	active bool
+	err    error
+}
+
+func (f fakeActiveChecker) IsActive(ctx context.Context, userID int) (bool, error) {
+	return f.active, f.err
+}
+
+func TestOptionalAuthMiddleware(t *testing.T) {
+	// Arrange
+	jwtMgr, _ := security.NewJWTManager([]byte("super-strong-test-secret-key-32bytes"), "pizzas-ecos", time.Hour)
+	tok, _ := jwtMgr.Generate(domain.User{ID: 7, Username: "ana", Rol: "admin"})
+	var gotUser string
+	h := OptionalAuthMiddleware(jwtMgr)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if c, ok := AuthUserFromContext(r.Context()); ok {
+			gotUser = c.Username
+		} else {
+			gotUser = "anon"
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	// Act: unauthenticated passes through
+	recAnon := httptest.NewRecorder()
+	h.ServeHTTP(recAnon, httptest.NewRequest(http.MethodGet, "/me", nil))
+	if recAnon.Code != http.StatusOK || gotUser != "anon" {
+		t.Errorf("anon: code=%d user=%q", recAnon.Code, gotUser)
+	}
+
+	// Act: cookie attaches claims
+	reqCookie := httptest.NewRequest(http.MethodGet, "/me", nil)
+	reqCookie.AddCookie(&http.Cookie{Name: AuthCookieName, Value: tok})
+	recCookie := httptest.NewRecorder()
+	h.ServeHTTP(recCookie, reqCookie)
+	if recCookie.Code != http.StatusOK || gotUser != "ana" {
+		t.Errorf("cookie: code=%d user=%q", recCookie.Code, gotUser)
+	}
+
+	// Act: Bearer header attaches claims
+	reqBearer := httptest.NewRequest(http.MethodGet, "/me", nil)
+	reqBearer.Header.Set("Authorization", "Bearer "+tok)
+	recBearer := httptest.NewRecorder()
+	h.ServeHTTP(recBearer, reqBearer)
+	if recBearer.Code != http.StatusOK || gotUser != "ana" {
+		t.Errorf("bearer: code=%d user=%q", recBearer.Code, gotUser)
+	}
+}
+
+func TestActiveUserMiddleware(t *testing.T) {
+	// Arrange
+	okHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	claims := &domain.TokenClaims{UserID: 3, Username: "u3", Rol: "admin"}
+
+	// Missing claims -> 401
+	recNoClaims := httptest.NewRecorder()
+	ActiveUserMiddleware(fakeActiveChecker{active: true})(okHandler).ServeHTTP(recNoClaims, httptest.NewRequest(http.MethodGet, "/", nil))
+	if recNoClaims.Code != http.StatusUnauthorized {
+		t.Errorf("no claims status = %d, want 401", recNoClaims.Code)
+	}
+
+	// Inactive user -> 401
+	reqInactive := httptest.NewRequest(http.MethodGet, "/", nil)
+	reqInactive = reqInactive.WithContext(context.WithValue(reqInactive.Context(), authUserKey, claims))
+	recInactive := httptest.NewRecorder()
+	ActiveUserMiddleware(fakeActiveChecker{active: false})(okHandler).ServeHTTP(recInactive, reqInactive)
+	if recInactive.Code != http.StatusUnauthorized {
+		t.Errorf("inactive status = %d, want 401", recInactive.Code)
+	}
+
+	// Checker error -> 500
+	recErr := httptest.NewRecorder()
+	ActiveUserMiddleware(fakeActiveChecker{err: io.ErrUnexpectedEOF})(okHandler).ServeHTTP(recErr, reqInactive)
+	if recErr.Code != http.StatusInternalServerError {
+		t.Errorf("checker error status = %d, want 500", recErr.Code)
+	}
+
+	// Active user -> 200
+	recOK := httptest.NewRecorder()
+	ActiveUserMiddleware(fakeActiveChecker{active: true})(okHandler).ServeHTTP(recOK, reqInactive)
+	if recOK.Code != http.StatusOK {
+		t.Errorf("active status = %d, want 200", recOK.Code)
+	}
+}
+
+func TestRateLimiter_BlocksAfterLimit(t *testing.T) {
+	// Arrange
+	rl := NewRateLimiter(2, time.Minute, time.Minute, 100)
+	defer rl.Close()
+	h := rl.Middleware(nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	// Act
+	var codes []int
+	for i := 0; i < 3; i++ {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
+		req.RemoteAddr = "198.51.100.10:1234"
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		codes = append(codes, rec.Code)
+	}
+
+	// Assert
+	if codes[0] != http.StatusOK || codes[1] != http.StatusOK || codes[2] != http.StatusTooManyRequests {
+		t.Errorf("codes = %v, want [200 200 429]", codes)
+	}
+}
+
+func TestSecurityHeadersAndRequestID(t *testing.T) {
+	// Arrange
+	h := RequestIDMiddleware(SecurityHeadersMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})))
+	rec := httptest.NewRecorder()
+
+	// Act
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	// Assert
+	if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Error("expected X-Content-Type-Options: nosniff")
+	}
+	if rec.Header().Get("X-Request-ID") == "" {
+		t.Error("expected non-empty X-Request-ID header")
+	}
+}

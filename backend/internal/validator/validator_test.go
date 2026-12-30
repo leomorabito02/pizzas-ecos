@@ -212,3 +212,152 @@ func TestSanitizeAndValidateCreateUser_Enforces8CharPasswordAndRoles(t *testing.
 		t.Errorf("expected password + role validation errors, got %d (%s)", len(res.Errors), res.Message())
 	}
 }
+
+func TestSanitizeAndValidateUpdateSale(t *testing.T) {
+	// Arrange: nil request
+	if res := SanitizeAndValidateUpdateSale(nil); res.IsValid() {
+		t.Fatal("expected error for nil UpdateSaleRequest")
+	}
+
+	// Arrange: valid update request
+	vendorID := 5
+	version := 2
+	cliente := "  <b>Carlos López</b> "
+	phone := domain.FlexibleInt(1144445555)
+	detID := 10
+	req := &domain.UpdateSaleRequest{
+		Estado:            " PAGADA ",
+		PaymentMethod:     " TRANSFERENCIA ",
+		TipoEntrega:       " RETIRO ",
+		VendedorID:        &vendorID,
+		Version:           &version,
+		Cliente:           &cliente,
+		TelefonoCliente:   &phone,
+		Productos:         []domain.UpdateSaleItem{{DetalleID: &detID, ProductoID: 1, Cantidad: 3}},
+		ProductosEliminar: []int{7},
+	}
+
+	// Act
+	res := SanitizeAndValidateUpdateSale(req)
+
+	// Assert
+	if !res.IsValid() {
+		t.Fatalf("expected valid update sale, got %s", res.Message())
+	}
+	if *req.Cliente != "Carlos López" || req.Estado != "pagada" || req.PaymentMethod != "transferencia" || req.TipoEntrega != "retiro" {
+		t.Errorf("unexpected sanitized update sale: %+v", req)
+	}
+
+	// Arrange: invalid fields
+	badVendor := 0
+	badVer := -1
+	badCliente := "A"
+	badDet := 0
+	badPhone := domain.FlexibleInt(3)
+	badReq := &domain.UpdateSaleRequest{
+		Estado:            "unknown",
+		PaymentMethod:     "crypto",
+		TipoEntrega:       "teleport",
+		VendedorID:        &badVendor,
+		Version:           &badVer,
+		Cliente:           &badCliente,
+		TelefonoCliente:   &badPhone,
+		Productos:         []domain.UpdateSaleItem{{DetalleID: &badDet, ProductoID: 0, Cantidad: 0}},
+		ProductosEliminar: []int{0},
+	}
+
+	// Act
+	badRes := SanitizeAndValidateUpdateSale(badReq)
+
+	// Assert
+	if badRes.IsValid() || len(badRes.Errors) < 8 {
+		t.Errorf("expected >=8 errors, got %d (%s)", len(badRes.Errors), badRes.Message())
+	}
+}
+
+func TestSanitizeAndValidateCreateProduct(t *testing.T) {
+	// Arrange: nil
+	if res := SanitizeAndValidateCreateProduct(nil); res.IsValid() {
+		t.Fatal("expected error for nil CreateProductRequest")
+	}
+
+	// Arrange: valid product
+	valid := &domain.CreateProductRequest{
+		TipoPizza:   "  <b>Muzzarella</b> ",
+		Descripcion: "  Clásica  ",
+		Precio:      6500,
+	}
+
+	// Act
+	res := SanitizeAndValidateCreateProduct(valid)
+
+	// Assert
+	if !res.IsValid() || valid.TipoPizza != "Muzzarella" || valid.Descripcion != "Clásica" {
+		t.Fatalf("expected valid product, got %s (%+v)", res.Message(), valid)
+	}
+
+	// Arrange: invalid combo without components
+	bad := &domain.CreateProductRequest{
+		TipoPizza: "X",
+		Precio:    0,
+		EsCombo:   true,
+	}
+	if badRes := SanitizeAndValidateCreateProduct(bad); badRes.IsValid() || len(badRes.Errors) < 3 {
+		t.Errorf("expected >=3 errors, got %d (%s)", len(badRes.Errors), badRes.Message())
+	}
+}
+
+func TestSanitizeAndValidateVendor(t *testing.T) {
+	if SanitizeAndValidateVendor(nil).IsValid() {
+		t.Fatal("expected error for nil VendorRequest")
+	}
+	valid := &domain.VendorRequest{Nombre: "  Ana Pérez  "}
+	if res := SanitizeAndValidateVendor(valid); !res.IsValid() || valid.Nombre != "Ana Pérez" {
+		t.Fatalf("expected valid vendor, got %s", res.Message())
+	}
+	invalid := &domain.VendorRequest{Nombre: "Juan123!"}
+	if SanitizeAndValidateVendor(invalid).IsValid() {
+		t.Fatal("expected error for invalid vendor characters")
+	}
+}
+
+func TestSanitizeAndValidateLogin(t *testing.T) {
+	if SanitizeAndValidateLogin(nil).IsValid() {
+		t.Fatal("expected error for nil LoginRequest")
+	}
+	valid := &domain.LoginRequest{Username: "  AdminUser ", Password: "secret"}
+	if res := SanitizeAndValidateLogin(valid); !res.IsValid() || valid.Username != "AdminUser" {
+		t.Fatalf("expected valid login, got %s (user=%q)", res.Message(), valid.Username)
+	}
+	bad := &domain.LoginRequest{Username: "", Password: "12"}
+	if res := SanitizeAndValidateLogin(bad); res.IsValid() || len(res.Errors) < 2 {
+		t.Errorf("expected >=2 errors, got %d (%s)", len(res.Errors), res.Message())
+	}
+}
+
+func TestSanitizeAndValidateUpdateUser(t *testing.T) {
+	if SanitizeAndValidateUpdateUser(nil).IsValid() {
+		t.Fatal("expected error for nil UpdateUserRequest")
+	}
+	valid := &domain.UpdateUserRequest{Username: "  editor_01 ", Rol: "ADMIN"}
+	if res := SanitizeAndValidateUpdateUser(valid); !res.IsValid() || valid.Rol != "admin" {
+		t.Fatalf("expected valid user update, got %s", res.Message())
+	}
+	bad := &domain.UpdateUserRequest{Username: "a b", Rol: "invalid", Password: "123"}
+	if res := SanitizeAndValidateUpdateUser(bad); res.IsValid() || len(res.Errors) < 3 {
+		t.Errorf("expected >=3 errors, got %d (%s)", len(res.Errors), res.Message())
+	}
+}
+
+func TestSanitizeSearchQuery(t *testing.T) {
+	// Arrange & Act
+	got := SanitizeSearchQuery("  <b>María García</b>  ", 5)
+
+	// Assert
+	if got != "María" {
+		t.Errorf("SanitizeSearchQuery() = %q, want María", got)
+	}
+	if empty := SanitizeSearchQuery("", 20); empty != "" {
+		t.Errorf("expected empty string, got %q", empty)
+	}
+}
