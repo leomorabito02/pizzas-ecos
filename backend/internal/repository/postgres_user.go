@@ -31,6 +31,13 @@ func (r *PostgresUserRepository) List(ctx context.Context) ([]domain.User, error
 		FROM usuarios
 		ORDER BY id ASC
 	`)
+	if isUndefinedColumn(err) {
+		rows, err = execerFromContext(qCtx, r.db).QueryContext(qCtx, `
+			SELECT id, username, rol, TRUE, NULL::timestamp, NULL::timestamp
+			FROM usuarios
+			ORDER BY id ASC
+		`)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -110,6 +117,13 @@ func (r *PostgresUserRepository) GetByUsername(ctx context.Context, username str
 		FROM usuarios
 		WHERE username_hash = $1
 	`, hash).Scan(&u.ID, &encUsername, &u.Rol, &u.Activo, &createdAt, &lastLoginAt, &passwordHash)
+	if isUndefinedColumn(err) {
+		err = execerFromContext(qCtx, r.db).QueryRowContext(qCtx, `
+			SELECT id, username, rol, TRUE, NULL::timestamp, NULL::timestamp, password_hash
+			FROM usuarios
+			WHERE username_hash = $1
+		`, hash).Scan(&u.ID, &encUsername, &u.Rol, &u.Activo, &createdAt, &lastLoginAt, &passwordHash)
+	}
 	if err != nil {
 		return nil, "", mapNotFound(err)
 	}
@@ -150,6 +164,11 @@ func (r *PostgresUserRepository) IsActive(ctx context.Context, id int) (bool, er
 	err := execerFromContext(qCtx, r.db).QueryRowContext(qCtx, `
 		SELECT COALESCE(activo, TRUE) FROM usuarios WHERE id = $1
 	`, id).Scan(&activo)
+	if isUndefinedColumn(err) {
+		var exists bool
+		err = execerFromContext(qCtx, r.db).QueryRowContext(qCtx, `SELECT EXISTS(SELECT 1 FROM usuarios WHERE id = $1)`, id).Scan(&exists)
+		return exists, err
+	}
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return false, nil
@@ -177,6 +196,9 @@ func (r *PostgresUserRepository) UpdateLastLogin(ctx context.Context, id int) er
 	_, err := execerFromContext(qCtx, r.db).ExecContext(qCtx, `
 		UPDATE usuarios SET last_login_at = CURRENT_TIMESTAMP WHERE id = $1
 	`, id)
+	if isUndefinedColumn(err) {
+		return nil
+	}
 	return err
 }
 

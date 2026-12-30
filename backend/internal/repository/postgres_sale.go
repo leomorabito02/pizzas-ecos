@@ -75,6 +75,11 @@ func (r *PostgresSaleRepository) UpdateSaleHeader(ctx context.Context, ventaID i
 			WHERE id = $4
 		`, estado, paymentMethod, tipoEntrega, ventaID)
 	}
+	if isUndefinedColumn(err) {
+		res, err = ex.ExecContext(qCtx, `
+			UPDATE ventas SET estado = $1, payment_method = $2, tipo_entrega = $3 WHERE id = $4
+		`, estado, paymentMethod, tipoEntrega, ventaID)
+	}
 	if err != nil {
 		return err
 	}
@@ -168,6 +173,19 @@ func (r *PostgresSaleRepository) GetAllSales(ctx context.Context, includeCancell
 		ORDER BY v.created_at DESC
 		LIMIT $3 OFFSET $4
 	`, includeCancelled, vendedorID, limit, offset)
+	if isUndefinedColumn(err) {
+		rows, err = ex.QueryContext(qCtx, `
+			SELECT v.id, ve.nombre, COALESCE(c.nombre, 'Sin cliente'),
+			       c.telefono, v.total, v.payment_method, v.estado, v.tipo_entrega, 1, v.created_at
+			FROM ventas v
+			JOIN vendedores ve ON v.vendedor_id = ve.id
+			LEFT JOIN clientes c ON v.cliente_id = c.id
+			WHERE ($1 OR v.estado != 'cancelada')
+			  AND ($2 = 0 OR v.vendedor_id = $2)
+			ORDER BY v.created_at DESC
+			LIMIT $3 OFFSET $4
+		`, includeCancelled, vendedorID, limit, offset)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -270,6 +288,19 @@ func (r *PostgresSaleRepository) GetSaleByID(ctx context.Context, ventaID int) (
 		&v.ID, &encVendedor, &encCliente, &encTelefono,
 		&v.Total, &v.PaymentMethod, &v.Estado, &v.TipoEntrega, &v.Version, &v.CreatedAt,
 	)
+	if isUndefinedColumn(err) {
+		err = ex.QueryRowContext(qCtx, `
+			SELECT v.id, ve.nombre, COALESCE(c.nombre, ''), c.telefono, v.total,
+			       v.payment_method, v.estado, v.tipo_entrega, 1, v.created_at
+			FROM ventas v
+			JOIN vendedores ve ON v.vendedor_id = ve.id
+			LEFT JOIN clientes c ON v.cliente_id = c.id
+			WHERE v.id = $1
+		`, ventaID).Scan(
+			&v.ID, &encVendedor, &encCliente, &encTelefono,
+			&v.Total, &v.PaymentMethod, &v.Estado, &v.TipoEntrega, &v.Version, &v.CreatedAt,
+		)
+	}
 	if err != nil {
 		return nil, mapNotFound(err)
 	}

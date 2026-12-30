@@ -3,15 +3,25 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/lib/pq"
+
 	"pizzas-ecos/internal/domain"
 	"pizzas-ecos/internal/security"
 )
+
+const pgUndefinedColumnCode = "42703"
+
+func isUndefinedColumn(err error) bool {
+	var pqErr *pq.Error
+	return errors.As(err, &pqErr) && string(pqErr.Code) == pgUndefinedColumnCode
+}
 
 // PostgresCustomerRepository implements CustomerRepository backed by PostgreSQL,
 // isolating customers by (vendedor_id, nombre_hash, telefono_hash).
@@ -48,6 +58,19 @@ func (r *PostgresCustomerRepository) GetByVendor(ctx context.Context) (map[strin
 		JOIN vendedores v ON c.vendedor_id = v.id
 		ORDER BY c.id ASC
 	`)
+	if isUndefinedColumn(err) {
+		rows, err = execerFromContext(qCtx, r.db).QueryContext(qCtx, `
+			SELECT DISTINCT
+				v.nombre,
+				c.id,
+				c.nombre,
+				COALESCE(c.telefono, '')
+			FROM ventas vt
+			JOIN vendedores v ON vt.vendedor_id = v.id
+			JOIN clientes c ON vt.cliente_id = c.id
+			ORDER BY c.id ASC
+		`)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -105,6 +128,15 @@ func (r *PostgresCustomerRepository) GetByVendorID(ctx context.Context, vendedor
 		WHERE c.vendedor_id = $1
 		ORDER BY c.id ASC
 	`, vendedorID)
+	if isUndefinedColumn(err) {
+		rows, err = execerFromContext(qCtx, r.db).QueryContext(qCtx, `
+			SELECT DISTINCT c.id, c.nombre, COALESCE(c.telefono, '')
+			FROM ventas vt
+			JOIN clientes c ON vt.cliente_id = c.id
+			WHERE vt.vendedor_id = $1
+			ORDER BY c.id ASC
+		`, vendedorID)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -161,6 +193,17 @@ func (r *PostgresCustomerRepository) GetByVendorNameAndPhone(ctx context.Context
 		WHERE vendedor_id = $1 AND nombre_hash = $2
 		ORDER BY id ASC
 	`, vendedorID, nameHash)
+	if isUndefinedColumn(err) {
+		var legacyID int
+		err = ex.QueryRowContext(qCtx, `SELECT id FROM clientes WHERE nombre_hash = $1`, nameHash).Scan(&legacyID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, false, nil
+		}
+		if err != nil {
+			return 0, false, err
+		}
+		return legacyID, true, nil
+	}
 	if err != nil {
 		return 0, false, err
 	}
@@ -237,5 +280,16 @@ func (r *PostgresCustomerRepository) Create(ctx context.Context, vendedorID int,
 		DO UPDATE SET nombre = EXCLUDED.nombre
 		RETURNING id
 	`, vendedorID, encNombre, nameHash, encTel, pHash).Scan(&id)
+	if isUndefinedColumn(err) {
+		if encTel.Valid {
+			err = execerFromContext(qCtx, r.db).QueryRowContext(qCtx, `
+				INSERT INTO clientes (nombre, nombre_hash, telefono) VALUES ($1, $2, $3) RETURNING id
+			`, encNombre, nameHash, encTel.String).Scan(&id)
+		} else {
+			err = execerFromContext(qCtx, r.db).QueryRowContext(qCtx, `
+				INSERT INTO clientes (nombre, nombre_hash) VALUES ($1, $2) RETURNING id
+			`, encNombre, nameHash).Scan(&id)
+		}
+	}
 	return int(id), err
 }
