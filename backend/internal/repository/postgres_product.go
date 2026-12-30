@@ -27,7 +27,7 @@ func (r *PostgresProductRepository) ListActive(ctx context.Context) ([]domain.Pr
 
 	ex := execerFromContext(qCtx, r.db)
 	rows, err := ex.QueryContext(qCtx, `
-		SELECT id, tipo_pizza, descripcion, precio, activo, es_combo, created_at
+		SELECT id, tipo_pizza, COALESCE(descripcion, ''), precio, activo, es_combo, created_at
 		FROM productos
 		WHERE activo = TRUE
 		ORDER BY tipo_pizza

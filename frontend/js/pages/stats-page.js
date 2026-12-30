@@ -435,15 +435,15 @@ export function initStatsPage(container = createAppContainer()) {
 
         try {
             if (reloadGeneralStats) {
-                const [dataResp, statsResp] = await Promise.all([
-                    api.data.getInitialData({ bypassCache, signal }),
+                const [prodResp, statsResp] = await Promise.all([
+                    api.products.list({ bypassCache, signal }),
                     api.sales.getStatistics({ limit: state.currentLimit, page: state.currentPage, bypassCache, signal })
                 ]);
 
-                const initialData = dataResp?.data || dataResp || {};
+                const productos = Array.isArray(prodResp) ? prodResp : (prodResp?.data || []);
                 const statsData = statsResp?.data || statsResp || {};
 
-                state.productosCache = initialData.productos || [];
+                state.productosCache = productos;
                 state.datosVentas = {
                     resumen: statsData.resumen || null,
                     vendedores: statsData.vendedores || [],

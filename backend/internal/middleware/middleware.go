@@ -245,6 +245,31 @@ func isStateChangingMethod(method string) bool {
 	}
 }
 
+// OptionalAuthMiddleware parses a valid JWT from Bearer header or HttpOnly cookie if present,
+// attaching claims to context without rejecting unauthenticated requests.
+func OptionalAuthMiddleware(jwtManager *security.JWTManager) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var tokenStr string
+			if authHeader := strings.TrimSpace(r.Header.Get("Authorization")); authHeader != "" {
+				parts := strings.SplitN(authHeader, " ", 2)
+				if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
+					tokenStr = strings.TrimSpace(parts[1])
+				}
+			} else if c, err := r.Cookie(AuthCookieName); err == nil {
+				tokenStr = strings.TrimSpace(c.Value)
+			}
+
+			if tokenStr != "" {
+				if claims, err := jwtManager.Parse(tokenStr); err == nil {
+					r = r.WithContext(context.WithValue(r.Context(), authUserKey, claims))
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 // RequireRole enforces role-based access control after AuthMiddleware.
 func RequireRole(allowedRoles ...string) func(http.Handler) http.Handler {
 	allowed := make(map[string]bool, len(allowedRoles))

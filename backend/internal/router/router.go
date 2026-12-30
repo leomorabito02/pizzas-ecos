@@ -47,7 +47,7 @@ func New(deps Dependencies) http.Handler {
 
 	// Authentication (stricter brute-force rate limit on login)
 	mux.Handle("POST /api/v1/auth/login", loginHandler)
-	mux.Handle("GET /api/v1/auth/me", authMW(http.HandlerFunc(deps.AuthCtrl.Me)))
+	mux.Handle("GET /api/v1/auth/me", middleware.OptionalAuthMiddleware(deps.JWTManager)(http.HandlerFunc(deps.AuthCtrl.Me)))
 	mux.HandleFunc("POST /api/v1/auth/logout", deps.AuthCtrl.Logout)
 
 	// Public operational endpoints

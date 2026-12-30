@@ -66,11 +66,11 @@ func (c *AuthController) Login(w http.ResponseWriter, r *http.Request) {
 	domain.WriteSuccess(w, http.StatusOK, resp, "Autenticado")
 }
 
-// Me handles GET /api/v1/auth/me returning the authenticated user without exposing the JWT to JS.
+// Me handles GET /api/v1/auth/me returning the authenticated user (or null when unauthenticated).
 func (c *AuthController) Me(w http.ResponseWriter, r *http.Request) {
 	claims, ok := middleware.AuthUserFromContext(r.Context())
 	if !ok {
-		domain.WriteError(w, domain.APIErrUnauthorized, "No autenticado")
+		domain.WriteSuccess(w, http.StatusOK, nil, "")
 		return
 	}
 
