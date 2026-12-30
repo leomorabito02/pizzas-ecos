@@ -220,6 +220,18 @@
         <!-- TAB 3: TODAS LAS VENTAS -->
         <div id="tab-ventas" class="tab-content">
             <div class="filters-container">
+                <!-- Buscador de Cliente (en todas las páginas) -->
+                <div class="filter-item filter-item-search">
+                    <label for="filtroCliente"><span class="material-symbols-outlined">search</span> Buscar cliente:</label>
+                    <div class="filter-search-wrapper">
+                        <span class="material-symbols-outlined filter-search-icon">search</span>
+                        <input type="search" id="filtroCliente" placeholder="Nombre, teléfono o #ID..." autocomplete="off">
+                        <button type="button" id="btnClearFiltroCliente" class="filter-search-clear hidden" aria-label="Limpiar búsqueda">
+                            <span class="material-symbols-outlined">close</span>
+                        </button>
+                    </div>
+                </div>
+
                 <!-- Filtro de Vendedor -->
                 <div class="filter-item">
                     <label for="filtroVendedor" style="display: flex; align-items: center; gap: 4px;"><span class="material-symbols-outlined" style="font-size: 18px;">person</span> Vendedor:</label>

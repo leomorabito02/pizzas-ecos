@@ -153,6 +153,16 @@
         <section class="my-sales-section">
             <h2><span class="material-symbols-outlined">edit_note</span> Tus Pedidos (Editables)</h2>
             <div class="filters-container">
+                <div class="filter-item filter-item-search">
+                    <label for="myFiltroCliente"><span class="material-symbols-outlined">search</span> Buscar cliente:</label>
+                    <div class="filter-search-wrapper">
+                        <span class="material-symbols-outlined filter-search-icon">search</span>
+                        <input type="search" id="myFiltroCliente" placeholder="Nombre, teléfono o #ID..." autocomplete="off">
+                        <button type="button" id="btnClearMyFiltroCliente" class="filter-search-clear hidden" aria-label="Limpiar búsqueda">
+                            <span class="material-symbols-outlined">close</span>
+                        </button>
+                    </div>
+                </div>
                 <div class="filter-item">
                     <label for="myFiltroEstado"><span class="material-symbols-outlined">payments</span> Estado:</label>
                     <select id="myFiltroEstado">

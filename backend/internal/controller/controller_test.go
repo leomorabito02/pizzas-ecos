@@ -30,13 +30,13 @@ func (s *stubSaleService) GetStatistics(ctx context.Context, limit, offset int) 
 func (s *stubSaleService) GetSaleByID(ctx context.Context, ventaID, vendedorID int) (*domain.VentaStats, error) {
 	return &domain.VentaStats{ID: ventaID, Cliente: "Ana"}, nil
 }
-func (s *stubSaleService) GetAllSales(ctx context.Context, limit, offset int, vendedor string) ([]domain.VentaStats, error) {
+func (s *stubSaleService) GetAllSales(ctx context.Context, limit, offset int, vendedor, cliente string) ([]domain.VentaStats, error) {
 	return []domain.VentaStats{}, nil
 }
 func (s *stubSaleService) GetDeliveries(ctx context.Context, query, estado, tipoEntrega string) (*domain.DeliveriesResponse, error) {
 	return &domain.DeliveriesResponse{Ventas: []domain.VentaStats{}}, nil
 }
-func (s *stubSaleService) GetVendorDashboard(ctx context.Context, vendedorID, limit, offset int) (*domain.VendorDashboardResponse, error) {
+func (s *stubSaleService) GetVendorDashboard(ctx context.Context, vendedorID, limit, offset int, cliente string) (*domain.VendorDashboardResponse, error) {
 	return &domain.VendorDashboardResponse{
 		Vendedor: domain.Vendedor{ID: vendedorID, Nombre: "Juan"},
 		Ventas:   []domain.VentaStats{},

@@ -512,7 +512,7 @@ func TestSaleService_GetVendorDashboard(t *testing.T) {
 	svc := NewSaleService(&fakeTxManager{}, saleRepo, &mockProductRepo{}, &mockVendorRepo{id: 2}, &mockCustomerRepo{}, &mockDonationRepo{})
 
 	// Act
-	dash, err := svc.GetVendorDashboard(context.Background(), 2, 10, 0)
+	dash, err := svc.GetVendorDashboard(context.Background(), 2, 10, 0, "")
 
 	// Assert
 	if err != nil {
@@ -520,6 +520,29 @@ func TestSaleService_GetVendorDashboard(t *testing.T) {
 	}
 	if dash.Vendedor.ID != 2 || dash.Resumen.VentasTotales != 4 || dash.Resumen.VentasSinPagar != 1 {
 		t.Errorf("unexpected dashboard: %+v", dash)
+	}
+}
+
+func TestSaleService_GetAllSales_SearchesCustomerAcrossPages(t *testing.T) {
+	// Arrange
+	saleRepo := &mockSaleRepo{
+		allSales: []domain.VentaStats{
+			{ID: 1, Cliente: "Carlos Gómez"},
+			{ID: 2, Cliente: "Lucía Fernández"},
+			{ID: 3, Cliente: "Ana Lucía Ruiz"},
+		},
+	}
+	svc := NewSaleService(&fakeTxManager{}, saleRepo, &mockProductRepo{}, &mockVendorRepo{}, &mockCustomerRepo{}, &mockDonationRepo{})
+
+	// Act: accent-insensitive search
+	found, err := svc.GetAllSales(context.Background(), 10, 0, "", "lucia")
+
+	// Assert
+	if err != nil {
+		t.Fatalf("GetAllSales() error = %v", err)
+	}
+	if len(found) != 2 || found[0].ID != 2 || found[1].ID != 3 {
+		t.Errorf("expected sales #2 and #3, got %+v", found)
 	}
 }
 

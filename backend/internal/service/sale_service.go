@@ -303,7 +303,35 @@ func (s *saleService) GetSaleByID(ctx context.Context, ventaID, vendedorID int) 
 	return s.saleRepo.GetSaleByID(ctx, ventaID)
 }
 
-func (s *saleService) GetAllSales(ctx context.Context, limit, offset int, vendedor string) ([]domain.VentaStats, error) {
+func filterAndPaginateByCustomer(sales []domain.VentaStats, cliente string, limit, offset int) []domain.VentaStats {
+	normQ := normalizeSearch(cliente)
+	if normQ == "" {
+		return sales
+	}
+	cleanQ := strings.TrimPrefix(normQ, "#")
+	matched := make([]domain.VentaStats, 0, len(sales))
+	for _, v := range sales {
+		phoneStr := ""
+		if v.TelefonoCliente != nil && *v.TelefonoCliente > 0 {
+			phoneStr = strconv.Itoa(*v.TelefonoCliente)
+		}
+		if strings.Contains(normalizeSearch(v.Cliente), normQ) ||
+			(phoneStr != "" && strings.Contains(phoneStr, cleanQ)) ||
+			strconv.Itoa(v.ID) == cleanQ {
+			matched = append(matched, v)
+		}
+	}
+	if offset >= len(matched) {
+		return []domain.VentaStats{}
+	}
+	end := offset + limit
+	if end > len(matched) {
+		end = len(matched)
+	}
+	return matched[offset:end]
+}
+
+func (s *saleService) GetAllSales(ctx context.Context, limit, offset int, vendedor, cliente string) ([]domain.VentaStats, error) {
 	vendedorID := 0
 	if vendedor != "" {
 		id, err := s.vendorRepo.GetIDByName(ctx, vendedor)
@@ -314,6 +342,14 @@ func (s *saleService) GetAllSales(ctx context.Context, limit, offset int, vended
 		} else {
 			return nil, fmt.Errorf("looking up vendor filter: %w", err)
 		}
+	}
+
+	if strings.TrimSpace(cliente) != "" {
+		all, err := s.saleRepo.GetAllSales(ctx, true, 1000, 0, vendedorID)
+		if err != nil {
+			return nil, err
+		}
+		return filterAndPaginateByCustomer(all, cliente, limit, offset), nil
 	}
 
 	return s.saleRepo.GetAllSales(ctx, true, limit, offset, vendedorID)
@@ -407,8 +443,8 @@ func (s *saleService) GetDeliveries(ctx context.Context, query, estado, tipoEntr
 	}, nil
 }
 
-// GetVendorDashboard returns scoped metrics, paginated sales, and customers for a single vendor.
-func (s *saleService) GetVendorDashboard(ctx context.Context, vendedorID, limit, offset int) (*domain.VendorDashboardResponse, error) {
+// GetVendorDashboard returns scoped metrics, paginated sales (optionally filtered by customer across all pages), and customers for a single vendor.
+func (s *saleService) GetVendorDashboard(ctx context.Context, vendedorID, limit, offset int, cliente string) (*domain.VendorDashboardResponse, error) {
 	vendedor, err := s.vendorRepo.GetByID(ctx, vendedorID)
 	if err != nil {
 		return nil, err
@@ -419,9 +455,18 @@ func (s *saleService) GetVendorDashboard(ctx context.Context, vendedorID, limit,
 		return nil, fmt.Errorf("getting vendor summary: %w", err)
 	}
 
-	ventas, err := s.saleRepo.GetAllSales(ctx, true, limit, offset, vendedorID)
-	if err != nil {
-		return nil, fmt.Errorf("getting vendor sales: %w", err)
+	var ventas []domain.VentaStats
+	if strings.TrimSpace(cliente) != "" {
+		all, err := s.saleRepo.GetAllSales(ctx, true, 1000, 0, vendedorID)
+		if err != nil {
+			return nil, fmt.Errorf("getting vendor sales: %w", err)
+		}
+		ventas = filterAndPaginateByCustomer(all, cliente, limit, offset)
+	} else {
+		ventas, err = s.saleRepo.GetAllSales(ctx, true, limit, offset, vendedorID)
+		if err != nil {
+			return nil, fmt.Errorf("getting vendor sales: %w", err)
+		}
 	}
 	if ventas == nil {
 		ventas = []domain.VentaStats{}

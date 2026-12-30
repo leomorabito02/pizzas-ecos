@@ -107,23 +107,29 @@ export class SalesApi {
         });
     }
 
-    listAll({ limit = 10, page = 1, vendedor = '', bypassCache = false, signal = null } = {}) {
+    listAll({ limit = 10, page = 1, vendedor = '', cliente = '', bypassCache = false, signal = null } = {}) {
         let qs = `?limit=${encodeURIComponent(limit)}&page=${encodeURIComponent(page)}`;
         if (vendedor) {
             qs += `&vendedor=${encodeURIComponent(vendedor)}`;
         }
+        if (cliente) {
+            qs += `&cliente=${encodeURIComponent(cliente)}`;
+        }
         return this._http.request(`/ventas/todas${qs}`, {
-            cacheKey: `sales:${limit}:${page}:${vendedor}`,
+            cacheKey: `sales:${limit}:${page}:${vendedor}:${cliente}`,
             cacheTTL: this._config.cacheTTL.sales,
             bypassCache,
             signal
         });
     }
 
-    getByVendor({ vendedorId, limit = 10, page = 1, bypassCache = false, signal = null } = {}) {
-        const qs = `?vendedor_id=${encodeURIComponent(vendedorId)}&limit=${encodeURIComponent(limit)}&page=${encodeURIComponent(page)}`;
+    getByVendor({ vendedorId, limit = 10, page = 1, cliente = '', bypassCache = false, signal = null } = {}) {
+        let qs = `?vendedor_id=${encodeURIComponent(vendedorId)}&limit=${encodeURIComponent(limit)}&page=${encodeURIComponent(page)}`;
+        if (cliente) {
+            qs += `&cliente=${encodeURIComponent(cliente)}`;
+        }
         return this._http.request(`/ventas/vendedor${qs}`, {
-            cacheKey: `sales:vendor:${vendedorId}:${limit}:${page}`,
+            cacheKey: `sales:vendor:${vendedorId}:${limit}:${page}:${cliente}`,
             cacheTTL: this._config.cacheTTL.sales,
             bypassCache,
             signal

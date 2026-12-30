@@ -1,6 +1,7 @@
 import { createAppContainer } from '../core/container.js';
 import {
     clearChildren,
+    debounce,
     el,
     formatCurrency,
     formatEstado,
@@ -43,6 +44,8 @@ export function initStatsPage(container = createAppContainer()) {
     const vendedoresDetail = document.getElementById('vendedoresDetail');
     const ventasTbody = document.getElementById('ventasTableBody');
     const donacionesTbody = document.getElementById('donacionesTableBody');
+    const filtroCliente = document.getElementById('filtroCliente');
+    const clearClienteBtn = document.getElementById('btnClearFiltroCliente');
     const filtroVendedor = document.getElementById('filtroVendedor');
     const filtroEntrega = document.getElementById('filtroEntrega');
     const filtroPago = document.getElementById('filtroPago');
@@ -426,6 +429,27 @@ export function initStatsPage(container = createAppContainer()) {
         if (state.filtersInitialized) return;
         state.filtersInitialized = true;
 
+        const debouncedClienteSearch = debounce(() => {
+            state.currentPage = 1;
+            updatePaginationUI();
+            loadData({ reloadGeneralStats: false });
+        }, 250);
+
+        filtroCliente?.addEventListener('input', () => {
+            clearClienteBtn?.classList.toggle('hidden', !filtroCliente.value.trim());
+            debouncedClienteSearch();
+        });
+        clearClienteBtn?.addEventListener('click', () => {
+            if (filtroCliente) {
+                filtroCliente.value = '';
+                filtroCliente.focus();
+            }
+            clearClienteBtn.classList.add('hidden');
+            state.currentPage = 1;
+            updatePaginationUI();
+            loadData({ reloadGeneralStats: false });
+        });
+
         filtroVendedor?.addEventListener('change', () => {
             state.currentPage = 1;
             loadData({ reloadGeneralStats: false });
@@ -496,10 +520,12 @@ export function initStatsPage(container = createAppContainer()) {
                 bindFilterListenersOnce();
             } else {
                 const vendQuery = filtroVendedor?.value || '';
+                const clienteQuery = (filtroCliente?.value || '').trim();
                 const ventasResp = await api.sales.listAll({
                     limit: state.currentLimit,
                     page: state.currentPage,
                     vendedor: vendQuery,
+                    cliente: clienteQuery,
                     bypassCache,
                     signal
                 });

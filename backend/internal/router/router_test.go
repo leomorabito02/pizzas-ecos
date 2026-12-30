@@ -77,13 +77,13 @@ func (noopSaleSvc) GetStatistics(ctx context.Context, limit, offset int) (map[st
 func (noopSaleSvc) GetSaleByID(ctx context.Context, ventaID, vendedorID int) (*domain.VentaStats, error) {
 	return &domain.VentaStats{ID: ventaID}, nil
 }
-func (noopSaleSvc) GetAllSales(ctx context.Context, limit, offset int, vendedor string) ([]domain.VentaStats, error) {
+func (noopSaleSvc) GetAllSales(ctx context.Context, limit, offset int, vendedor, cliente string) ([]domain.VentaStats, error) {
 	return nil, nil
 }
 func (noopSaleSvc) GetDeliveries(ctx context.Context, query, estado, tipoEntrega string) (*domain.DeliveriesResponse, error) {
 	return &domain.DeliveriesResponse{Ventas: []domain.VentaStats{}}, nil
 }
-func (noopSaleSvc) GetVendorDashboard(ctx context.Context, vendedorID, limit, offset int) (*domain.VendorDashboardResponse, error) {
+func (noopSaleSvc) GetVendorDashboard(ctx context.Context, vendedorID, limit, offset int, cliente string) (*domain.VendorDashboardResponse, error) {
 	return &domain.VendorDashboardResponse{Vendedor: domain.Vendedor{ID: vendedorID, Nombre: "Test"}}, nil
 }
 

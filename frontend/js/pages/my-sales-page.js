@@ -1,6 +1,7 @@
 import { createAppContainer } from '../core/container.js';
 import {
     clearChildren,
+    debounce,
     el,
     formatCurrency,
     formatEstado,
@@ -32,6 +33,8 @@ export function initMySalesPage(container = createAppContainer()) {
     const productosListEl = document.getElementById('myProductosList');
     const deudoresListEl = document.getElementById('myDeudoresList');
     const tbody = document.getElementById('myVentasTableBody');
+    const filtroCliente = document.getElementById('myFiltroCliente');
+    const clearClienteBtn = document.getElementById('btnClearMyFiltroCliente');
     const filtroEstado = document.getElementById('myFiltroEstado');
     const filtroEntrega = document.getElementById('myFiltroEntrega');
     const filtroLimit = document.getElementById('myFiltroLimit');
@@ -293,10 +296,12 @@ export function initMySalesPage(container = createAppContainer()) {
         renderTableRowsSkeletons(tbody, Math.min(state.currentLimit, 6), 9);
 
         try {
+            const clienteQuery = (filtroCliente?.value || '').trim();
             const resp = await api.sales.getByVendor({
                 vendedorId: state.activeVendor.id,
                 limit: state.currentLimit,
                 page: state.currentPage,
+                cliente: clienteQuery,
                 bypassCache,
                 signal: state.abortController.signal
             });
@@ -336,6 +341,27 @@ export function initMySalesPage(container = createAppContainer()) {
         const btn = e.target.closest('[data-edit-sale-id]');
         if (!btn) return;
         openEditForSaleId(parseInt(btn.dataset.editSaleId, 10));
+    });
+
+    const debouncedClienteSearch = debounce(() => {
+        state.currentPage = 1;
+        updatePaginationUI();
+        loadVendorDashboard();
+    }, 250);
+
+    filtroCliente?.addEventListener('input', () => {
+        clearClienteBtn?.classList.toggle('hidden', !filtroCliente.value.trim());
+        debouncedClienteSearch();
+    });
+    clearClienteBtn?.addEventListener('click', () => {
+        if (filtroCliente) {
+            filtroCliente.value = '';
+            filtroCliente.focus();
+        }
+        clearClienteBtn.classList.add('hidden');
+        state.currentPage = 1;
+        updatePaginationUI();
+        loadVendorDashboard();
     });
 
     filtroEstado?.addEventListener('change', renderSalesTable);

@@ -110,12 +110,13 @@ func (c *SaleController) GetStatistics(w http.ResponseWriter, r *http.Request) {
 	domain.WriteSuccess(w, http.StatusOK, stats, "")
 }
 
-// ListAll handles GET /api/v1/ventas/todas.
+// ListAll handles GET /api/v1/ventas/todas?limit=10&page=1&vendedor=&cliente=.
 func (c *SaleController) ListAll(w http.ResponseWriter, r *http.Request) {
 	limit, offset := parsePagination(r)
 	vendedor := validator.SanitizeSearchQuery(r.URL.Query().Get("vendedor"), 100)
+	cliente := validator.SanitizeSearchQuery(r.URL.Query().Get("cliente"), 100)
 
-	ventas, err := c.saleService.GetAllSales(r.Context(), limit, offset, vendedor)
+	ventas, err := c.saleService.GetAllSales(r.Context(), limit, offset, vendedor, cliente)
 	if err != nil {
 		logger.Error("ListAllSales failed", "SALES_LIST_ERROR", map[string]interface{}{"error": err.Error()})
 		writeServiceError(w, err, "Error al obtener ventas")
@@ -173,7 +174,7 @@ func (c *SaleController) GetByID(w http.ResponseWriter, r *http.Request) {
 	domain.WriteSuccess(w, http.StatusOK, venta, "")
 }
 
-// GetByVendor handles GET /api/v1/ventas/vendedor?vendedor_id={id}&limit=10&page=1.
+// GetByVendor handles GET /api/v1/ventas/vendedor?vendedor_id={id}&limit=10&page=1&cliente=.
 func (c *SaleController) GetByVendor(w http.ResponseWriter, r *http.Request) {
 	vendedorID, err := strconv.Atoi(r.URL.Query().Get("vendedor_id"))
 	if err != nil || vendedorID <= 0 {
@@ -182,7 +183,8 @@ func (c *SaleController) GetByVendor(w http.ResponseWriter, r *http.Request) {
 	}
 
 	limit, offset := parsePagination(r)
-	dashboard, err := c.saleService.GetVendorDashboard(r.Context(), vendedorID, limit, offset)
+	cliente := validator.SanitizeSearchQuery(r.URL.Query().Get("cliente"), 100)
+	dashboard, err := c.saleService.GetVendorDashboard(r.Context(), vendedorID, limit, offset, cliente)
 	if err != nil {
 		logger.Error("GetByVendor failed", "VENDOR_DASHBOARD_ERROR", map[string]interface{}{"vendedor_id": vendedorID, "error": err.Error()})
 		writeServiceError(w, err, "Error al obtener ventas del vendedor")
