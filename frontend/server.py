@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Local development server for Pizzas ECOS frontend.
+Local development server for Ventas ECOS frontend.
 Serves static files on :5000 and reverse-proxies /api/* to the local Go backend (:8080)
 so browser requests are same-origin (matching Netlify production behavior for HttpOnly cookies).
 """

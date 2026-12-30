@@ -1,6 +1,6 @@
 {
-  "name": "Pizzas ECOS — Gestión de Ventas",
-  "short_name": "Pizzas ECOS",
+  "name": "Ventas ECOS — Gestión de Ventas",
+  "short_name": "Ventas ECOS",
   "description": "Sistema de gestión de ventas, donaciones y entregas de ECOS de Esperanza.",
   "start_url": "/index.html",
   "display": "standalone",

@@ -91,7 +91,7 @@ export function initAdminPage(container = createAppContainer()) {
         const deliveryEl = document.getElementById('previewConfigDelivery');
         const sampleOrder = {
             cliente: 'María',
-            items: [{ nombre: 'Muzzarella', cantidad: 2, total: 10000 }],
+            items: [{ nombre: 'Producto ejemplo', cantidad: 2, total: 10000 }],
             total: 10000,
             paymentMethod: 'efectivo',
             estado: 'sin_pagar',
@@ -260,7 +260,7 @@ export function initAdminPage(container = createAppContainer()) {
             }
 
             const tbody = el('tbody', {}, productos.map((p) => el('tr', {}, [
-                el('td', { dataset: { label: 'Tipo de Pizza' } }, [el('strong', { text: p.tipo_pizza })]),
+                el('td', { dataset: { label: 'Producto' } }, [el('strong', { text: p.tipo_pizza })]),
                 el('td', { dataset: { label: 'Descripción' }, text: p.descripcion || '-' }),
                 el('td', { dataset: { label: 'Precio' }, text: `$${(p.precio || 0).toFixed(2)}` }),
                 el('td', { dataset: { label: 'Acciones' } }, [
@@ -271,7 +271,7 @@ export function initAdminPage(container = createAppContainer()) {
             ])));
 
             containerEl.appendChild(el('table', {}, [
-                el('thead', {}, [el('tr', {}, ['Tipo de Pizza', 'Descripción', 'Precio', 'Acciones'].map((h) => el('th', { text: h })))]),
+                el('thead', {}, [el('tr', {}, ['Producto', 'Descripción', 'Precio', 'Acciones'].map((h) => el('th', { text: h })))]),
                 tbody
             ]));
         } catch (err) {

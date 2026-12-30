@@ -255,9 +255,9 @@ func SanitizeAndValidateUpdateProduct(productID int, req *domain.UpdateProductRe
 
 func validateProductFields(name, desc string, price float64, isCombo bool, components []domain.ComboProducto, selfID int, res *Result) {
 	if name == "" {
-		res.Add("tipo_pizza", "tipo de pizza es requerido")
+		res.Add("tipo_pizza", "nombre del producto es requerido")
 	} else if len([]rune(name)) < 2 || len([]rune(name)) > 50 {
-		res.Add("tipo_pizza", "tipo de pizza debe tener entre 2 y 50 caracteres")
+		res.Add("tipo_pizza", "nombre del producto debe tener entre 2 y 50 caracteres")
 	}
 
 	if len([]rune(desc)) > 200 {

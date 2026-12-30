@@ -39,7 +39,7 @@
 
             <ul class="sidebar-menu">
                 <li><a class="menu-link active" data-section="dashboard"><span class="material-symbols-outlined">dashboard</span> Dashboard</a></li>
-                <li><a class="menu-link" data-section="productos"><span class="material-symbols-outlined">local_pizza</span> Productos</a></li>
+                <li><a class="menu-link" data-section="productos"><span class="material-symbols-outlined">shopping_bag</span> Productos</a></li>
                 <li><a class="menu-link" data-section="vendedores"><span class="material-symbols-outlined">badge</span> Vendedores</a></li>
                 <li><a class="menu-link" data-section="donaciones"><span class="material-symbols-outlined">volunteer_activism</span> Donaciones</a></li>
                 <li data-superadmin-only="true"><a class="menu-link" data-section="usuarios"><span class="material-symbols-outlined">group</span> Usuarios</a></li>
@@ -73,7 +73,7 @@
 
             <!-- Dashboard Section -->
             <div id="dashboard" class="content-section active">
-                <img src="images/ecosLogo.jpeg" alt="Logo Pizzas ECOS" class="header-logo">
+                <img src="images/ecosLogo.jpeg" alt="Logo Ventas ECOS" class="header-logo">
                 <br>
                 <div class="stats-grid" id="statsGrid">
                     <div class="stat-card">
@@ -113,8 +113,8 @@
                     <form id="productForm">
                         <div class="form-row">
                             <div class="form-group">
-                                <label for="newProductName">Tipo de Pizza</label>
-                                <input type="text" id="newProductName" placeholder="Ej: Muzza, Jamón, Napolitana" required>
+                                <label for="newProductName">Producto</label>
+                                <input type="text" id="newProductName" placeholder="Ej: Producto A, Combo 1" required>
                             </div>
                             <div class="form-group">
                                 <label for="newProductDesc">Descripción</label>
@@ -159,7 +159,7 @@
                         <form id="editProductForm">
                             <input type="hidden" id="editProductId">
                             <div class="form-group">
-                                <label for="editProductName">Tipo de Pizza</label>
+                                <label for="editProductName">Producto</label>
                                 <input type="text" id="editProductName" required>
                             </div>
                             <div class="form-group">

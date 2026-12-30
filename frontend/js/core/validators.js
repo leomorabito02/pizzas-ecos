@@ -21,7 +21,7 @@ export function validateSaleInput({ vendedor, cliente, telefono, items, paymentM
 export function validateProductInput({ tipo_pizza, descripcion = '', precio, es_combo = false, componentes = [] }) {
     const name = String(tipo_pizza || '').trim();
     if (name.length < 2 || name.length > 50) {
-        return 'El tipo de pizza debe tener entre 2 y 50 caracteres.';
+        return 'El nombre del producto debe tener entre 2 y 50 caracteres.';
     }
     if (String(descripcion).trim().length > 200) {
         return 'La descripción no puede superar los 200 caracteres.';

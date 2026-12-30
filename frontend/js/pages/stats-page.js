@@ -236,7 +236,7 @@ export function initStatsPage(container = createAppContainer()) {
                 ? el('div', { className: 'vendedor-section' }, [
                     el('div', { className: 'vendedor-section-header' }, [
                         el('span', { className: 'vendedor-section-title' }, [
-                            icon('local_pizza', { fontSize: '16px' }),
+                            icon('shopping_bag', { fontSize: '16px' }),
                             ' Productos individuales'
                         ]),
                         el('span', { className: 'vendedor-section-badge', text: `${totalUnidades} u.` })
