@@ -113,6 +113,13 @@ export function parseArgentinoFloat(value) {
     return parseFloat(str) || 0;
 }
 
+export function generateIdempotencyKey() {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+    }
+    return `idem-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
 export function getCookie(name, cookieSource = document.cookie) {
     const value = `; ${cookieSource || ''}`;
     const parts = value.split(`; ${name}=`);

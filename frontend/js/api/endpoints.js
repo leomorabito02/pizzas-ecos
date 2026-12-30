@@ -80,10 +80,11 @@ export class SalesApi {
         this._config = config;
     }
 
-    create(payload) {
+    create(payload, { idempotencyKey = null } = {}) {
         return this._http.request('/ventas', {
             method: 'POST',
             body: JSON.stringify(payload),
+            headers: idempotencyKey ? { 'X-Idempotency-Key': idempotencyKey } : undefined,
             invalidatePrefixes: ['sales:', 'stats:', 'data:']
         });
     }
@@ -283,10 +284,11 @@ export class DonationsApi {
         this._config = config;
     }
 
-    create(payload) {
+    create(payload, { idempotencyKey = null } = {}) {
         return this._http.request('/donaciones', {
             method: 'POST',
             body: JSON.stringify(payload),
+            headers: idempotencyKey ? { 'X-Idempotency-Key': idempotencyKey } : undefined,
             invalidatePrefixes: ['stats:', 'donations:']
         });
     }

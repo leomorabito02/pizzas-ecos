@@ -1,5 +1,5 @@
 import { createAppContainer } from '../core/container.js';
-import { formatCurrency, preventActiveNavReload } from '../core/dom.js';
+import { formatCurrency, generateIdempotencyKey, preventActiveNavReload } from '../core/dom.js';
 import { validateDonationInput } from '../core/validators.js';
 import { buildDonationWhatsAppMessage, buildWhatsAppURL, normalizeWhatsAppPhone } from '../core/whatsapp.js';
 import { setButtonLoading, showToast } from '../ui/feedback.js';
@@ -24,6 +24,7 @@ export function initDonationPage(container = createAppContainer()) {
     const btnCloseModal = document.getElementById('btnCerrarModalDonacion');
 
     let isSubmitting = false;
+    let pendingIdempotencyKey = null;
 
     function updateDisplayedTotal() {
         const val = parseFloat(montoInput?.value) || 0;
@@ -48,7 +49,10 @@ export function initDonationPage(container = createAppContainer()) {
         modal.classList.remove('hidden');
     }
 
-    montoInput?.addEventListener('input', updateDisplayedTotal);
+    montoInput?.addEventListener('input', () => {
+        pendingIdempotencyKey = null;
+        updateDisplayedTotal();
+    });
 
     chipsContainer?.addEventListener('click', (e) => {
         const btn = e.target.closest('.chip-btn');
@@ -87,10 +91,14 @@ export function initDonationPage(container = createAppContainer()) {
         };
 
         isSubmitting = true;
+        if (!pendingIdempotencyKey) {
+            pendingIdempotencyKey = generateIdempotencyKey();
+        }
         setButtonLoading(submitBtn, true);
 
         try {
-            await api.donations.create(payload);
+            await api.donations.create(payload, { idempotencyKey: pendingIdempotencyKey });
+            pendingIdempotencyKey = null;
             showToast('Donación registrada exitosamente', 'success');
 
             if (telefono > 0) {

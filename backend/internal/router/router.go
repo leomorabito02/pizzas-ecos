@@ -21,6 +21,7 @@ type Dependencies struct {
 	AuditCtrl         *controller.AuditController
 	JWTManager        *security.JWTManager
 	ActiveUserChecker middleware.ActiveUserChecker
+	IdempotencyStore  middleware.IdempotencyStore
 	GlobalLimiter     *middleware.RateLimiter
 	LoginLimiter      *middleware.RateLimiter
 	AllowedOrigins    []string
@@ -36,6 +37,7 @@ func New(deps Dependencies) http.Handler {
 
 	authMW := middleware.AuthMiddleware(deps.JWTManager)
 	optionalAuthMW := middleware.OptionalAuthMiddleware(deps.JWTManager)
+	idempotencyMW := middleware.IdempotencyMiddleware(deps.IdempotencyStore)
 	activeUserMW := middleware.ActiveUserMiddleware(deps.ActiveUserChecker)
 	adminRoleMW := middleware.RequireRole("admin", "superadmin")
 	superAdminRoleMW := middleware.RequireRole("superadmin")
@@ -52,8 +54,9 @@ func New(deps Dependencies) http.Handler {
 		loginHandler = deps.LoginLimiter.Middleware(deps.TrustedProxies)(loginHandler)
 	}
 
-	// Health
+	// Health (liveness + DB readiness probe)
 	mux.HandleFunc("GET /api/v1/health", deps.DataCtrl.Health)
+	mux.HandleFunc("GET /api/v1/health/ready", deps.DataCtrl.HealthReady)
 
 	// Authentication (stricter brute-force rate limit on login)
 	mux.Handle("POST /api/v1/auth/login", loginHandler)
@@ -66,8 +69,8 @@ func New(deps Dependencies) http.Handler {
 	mux.HandleFunc("GET /api/v1/productos", deps.ProductCtrl.List)
 	mux.HandleFunc("GET /api/v1/vendedores", deps.VendorCtrl.List)
 
-	// Sales (optional auth attaches admin identity for audit logs when logged in)
-	mux.Handle("POST /api/v1/ventas", optionalAuthMW(http.HandlerFunc(deps.SaleCtrl.Create)))
+	// Sales (optional auth attaches admin identity for audit logs; idempotency prevents duplicate creates)
+	mux.Handle("POST /api/v1/ventas", idempotencyMW(optionalAuthMW(http.HandlerFunc(deps.SaleCtrl.Create))))
 	mux.Handle("PUT /api/v1/ventas/{id}", optionalAuthMW(http.HandlerFunc(deps.SaleCtrl.Update)))
 	mux.HandleFunc("GET /api/v1/ventas/estadisticas", deps.SaleCtrl.GetStatistics)
 	mux.HandleFunc("GET /api/v1/ventas/todas", deps.SaleCtrl.ListAll)
@@ -75,9 +78,9 @@ func New(deps Dependencies) http.Handler {
 	mux.HandleFunc("GET /api/v1/ventas/vendedor", deps.SaleCtrl.GetByVendor)
 	mux.HandleFunc("GET /api/v1/ventas/{id}", deps.SaleCtrl.GetByID)
 
-	// Donations (public create/list with optional auth audit; admin-only delete)
+	// Donations (public create/list with optional auth audit + idempotency; admin-only delete)
 	if deps.DonationCtrl != nil {
-		mux.Handle("POST /api/v1/donaciones", optionalAuthMW(http.HandlerFunc(deps.DonationCtrl.Create)))
+		mux.Handle("POST /api/v1/donaciones", idempotencyMW(optionalAuthMW(http.HandlerFunc(deps.DonationCtrl.Create))))
 		mux.HandleFunc("GET /api/v1/donaciones", deps.DonationCtrl.List)
 		mux.Handle("DELETE /api/v1/donaciones/{id}", adminOnly(deps.DonationCtrl.Delete))
 	}

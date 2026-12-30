@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -20,13 +21,14 @@ func (f *fakeTxManager) WithTx(ctx context.Context, fn func(txCtx context.Contex
 }
 
 type mockSaleRepo struct {
-	capturedTotal  float64
-	capturedItems  []domain.ProductItem
-	insertErr      error
-	belongsResult  bool
-	vendorSummary  *domain.VendorSummary
-	summary        map[string]interface{}
-	allSales       []domain.VentaStats
+	capturedTotal   float64
+	capturedItems   []domain.ProductItem
+	insertErr       error
+	updateHeaderErr error
+	belongsResult   bool
+	vendorSummary   *domain.VendorSummary
+	summary         map[string]interface{}
+	allSales        []domain.VentaStats
 }
 
 func (m *mockSaleRepo) InsertSale(ctx context.Context, clienteID *int, vendedorID int, total float64, paymentMethod, estado, tipoEntrega string) (int, error) {
@@ -40,8 +42,8 @@ func (m *mockSaleRepo) InsertSaleDetail(ctx context.Context, ventaID int, item d
 	m.capturedItems = append(m.capturedItems, item)
 	return nil
 }
-func (m *mockSaleRepo) UpdateSaleHeader(ctx context.Context, ventaID int, estado, paymentMethod, tipoEntrega string) error {
-	return nil
+func (m *mockSaleRepo) UpdateSaleHeader(ctx context.Context, ventaID int, estado, paymentMethod, tipoEntrega string, expectedVersion *int) error {
+	return m.updateHeaderErr
 }
 func (m *mockSaleRepo) UpdateSaleCustomer(ctx context.Context, ventaID, clienteID int) error {
 	return nil
@@ -57,6 +59,9 @@ func (m *mockSaleRepo) RecalculateSaleTotal(ctx context.Context, ventaID int) (f
 }
 func (m *mockSaleRepo) BelongsToVendor(ctx context.Context, ventaID, vendedorID int) (bool, error) {
 	return m.belongsResult, nil
+}
+func (m *mockSaleRepo) GetVendorIDBySaleID(ctx context.Context, ventaID int) (int, error) {
+	return 1, nil
 }
 func (m *mockSaleRepo) GetSaleByID(ctx context.Context, ventaID int) (*domain.VentaStats, error) {
 	return &domain.VentaStats{ID: ventaID, Cliente: "Lucía", Estado: "sin_pagar"}, nil
@@ -119,7 +124,14 @@ func (m *mockVendorRepo) Create(ctx context.Context, name string) (int64, error)
 func (m *mockVendorRepo) Update(ctx context.Context, id int, name string) error  { return nil }
 func (m *mockVendorRepo) Delete(ctx context.Context, id int) error               { return nil }
 
-type mockCustomerRepo struct{}
+type mockCustomerRepo struct {
+	records map[string]int
+	nextID  int
+}
+
+func (m *mockCustomerRepo) key(vendedorID int, name string, phone int) string {
+	return fmt.Sprintf("%d|%s|%d", vendedorID, name, phone)
+}
 
 func (m *mockCustomerRepo) GetByVendor(ctx context.Context) (map[string][]domain.Cliente, error) {
 	return nil, nil
@@ -127,13 +139,25 @@ func (m *mockCustomerRepo) GetByVendor(ctx context.Context) (map[string][]domain
 func (m *mockCustomerRepo) GetByVendorID(ctx context.Context, vendedorID int) ([]domain.Cliente, error) {
 	return []domain.Cliente{{ID: 10, Nombre: "Ana"}}, nil
 }
-func (m *mockCustomerRepo) GetByName(ctx context.Context, name string) (int, int, bool, error) {
-	return 10, 0, true, nil
+func (m *mockCustomerRepo) GetByVendorNameAndPhone(ctx context.Context, vendedorID int, name string, phone int) (int, bool, error) {
+	if m.records == nil {
+		return 10, true, nil
+	}
+	id, ok := m.records[m.key(vendedorID, name, phone)]
+	return id, ok, nil
 }
-func (m *mockCustomerRepo) Create(ctx context.Context, name string, phone *int) (int, error) {
-	return 10, nil
+func (m *mockCustomerRepo) Create(ctx context.Context, vendedorID int, name string, phone *int) (int, error) {
+	if m.records == nil {
+		return 10, nil
+	}
+	p := 0
+	if phone != nil {
+		p = *phone
+	}
+	m.nextID++
+	m.records[m.key(vendedorID, name, p)] = m.nextID
+	return m.nextID, nil
 }
-func (m *mockCustomerRepo) UpdatePhone(ctx context.Context, id int, phone *int) error { return nil }
 
 type mockUserRepo struct {
 	user             *domain.User
@@ -387,6 +411,65 @@ func TestSaleService_GetDeliveries_FiltersByVendorCustomerAndStatus(t *testing.T
 	byVendor, err := svc.GetDeliveries(context.Background(), "leonardo", "", "")
 	if err != nil || len(byVendor.Ventas) != 2 {
 		t.Errorf("expected 2 sales for vendor leonardo, got %d (err=%v)", len(byVendor.Ventas), err)
+	}
+}
+
+func TestSaleService_CustomerIsolation_ByVendorAndPhone(t *testing.T) {
+	// Arrange: isolated in-memory customer store keyed by (vendedor_id, name, phone)
+	custRepo := &mockCustomerRepo{records: map[string]int{}}
+	prodRepo := &mockProductRepo{prices: map[int]float64{1: 1000}}
+	saleRepo := &mockSaleRepo{}
+
+	// Vendor 1 creates María (phone 111)
+	svcV1 := NewSaleService(&fakeTxManager{}, saleRepo, prodRepo, &mockVendorRepo{id: 1}, custRepo, &mockDonationRepo{})
+	// Vendor 2 creates María (phone 111) -> must NOT collide with Vendor 1
+	svcV2 := NewSaleService(&fakeTxManager{}, saleRepo, prodRepo, &mockVendorRepo{id: 2}, custRepo, &mockDonationRepo{})
+
+	// Act
+	_, err1 := svcV1.CreateSale(context.Background(), &domain.CreateSaleRequest{
+		Vendedor: "V1", Cliente: "María", TelefonoCliente: 3511111111,
+		Items: []domain.ProductItem{{ProductID: 1, Cantidad: 1}},
+	})
+	_, err2 := svcV1.CreateSale(context.Background(), &domain.CreateSaleRequest{
+		Vendedor: "V1", Cliente: "María", TelefonoCliente: 3512222222,
+		Items: []domain.ProductItem{{ProductID: 1, Cantidad: 1}},
+	})
+	_, err3 := svcV2.CreateSale(context.Background(), &domain.CreateSaleRequest{
+		Vendedor: "V2", Cliente: "María", TelefonoCliente: 3511111111,
+		Items: []domain.ProductItem{{ProductID: 1, Cantidad: 1}},
+	})
+	// Repeat exact same (V1, María, 3511111111) -> must be idempotent (no 4th record)
+	_, err4 := svcV1.CreateSale(context.Background(), &domain.CreateSaleRequest{
+		Vendedor: "V1", Cliente: "María", TelefonoCliente: 3511111111,
+		Items: []domain.ProductItem{{ProductID: 1, Cantidad: 1}},
+	})
+
+	// Assert
+	if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
+		t.Fatalf("unexpected errors: %v %v %v %v", err1, err2, err3, err4)
+	}
+	if len(custRepo.records) != 3 {
+		t.Errorf("expected 3 isolated customer records (V1+111, V1+222, V2+111), got %d: %+v", len(custRepo.records), custRepo.records)
+	}
+}
+
+func TestSaleService_UpdateSale_PropagatesOptimisticLockConflict(t *testing.T) {
+	// Arrange
+	staleVersion := 1
+	saleRepo := &mockSaleRepo{updateHeaderErr: domain.ErrConflict}
+	svc := NewSaleService(&fakeTxManager{}, saleRepo, &mockProductRepo{}, &mockVendorRepo{}, &mockCustomerRepo{}, &mockDonationRepo{})
+
+	// Act
+	err := svc.UpdateSale(context.Background(), 27, &domain.UpdateSaleRequest{
+		Version:       &staleVersion,
+		Estado:        "pagada",
+		PaymentMethod: "efectivo",
+		TipoEntrega:   "retiro",
+	})
+
+	// Assert
+	if !errors.Is(err, domain.ErrConflict) {
+		t.Errorf("expected ErrConflict on stale version, got %v", err)
 	}
 }
 

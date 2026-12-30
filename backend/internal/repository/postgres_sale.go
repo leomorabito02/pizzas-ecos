@@ -52,18 +52,40 @@ func (r *PostgresSaleRepository) InsertSaleDetail(ctx context.Context, ventaID i
 	return err
 }
 
-func (r *PostgresSaleRepository) UpdateSaleHeader(ctx context.Context, ventaID int, estado, paymentMethod, tipoEntrega string) error {
+func (r *PostgresSaleRepository) UpdateSaleHeader(ctx context.Context, ventaID int, estado, paymentMethod, tipoEntrega string, expectedVersion *int) error {
 	qCtx, cancel := withQueryTimeout(ctx, r.timeout)
 	defer cancel()
 
-	res, err := execerFromContext(qCtx, r.db).ExecContext(qCtx, `
-		UPDATE ventas SET estado = $1, payment_method = $2, tipo_entrega = $3 WHERE id = $4
-	`, estado, paymentMethod, tipoEntrega, ventaID)
+	ex := execerFromContext(qCtx, r.db)
+	var res sql.Result
+	var err error
+
+	if expectedVersion != nil && *expectedVersion > 0 {
+		res, err = ex.ExecContext(qCtx, `
+			UPDATE ventas
+			SET estado = $1, payment_method = $2, tipo_entrega = $3,
+			    version = COALESCE(version, 1) + 1, updated_at = CURRENT_TIMESTAMP
+			WHERE id = $4 AND COALESCE(version, 1) = $5
+		`, estado, paymentMethod, tipoEntrega, ventaID, *expectedVersion)
+	} else {
+		res, err = ex.ExecContext(qCtx, `
+			UPDATE ventas
+			SET estado = $1, payment_method = $2, tipo_entrega = $3,
+			    version = COALESCE(version, 1) + 1, updated_at = CURRENT_TIMESTAMP
+			WHERE id = $4
+		`, estado, paymentMethod, tipoEntrega, ventaID)
+	}
 	if err != nil {
 		return err
 	}
 	rows, _ := res.RowsAffected()
 	if rows == 0 {
+		if expectedVersion != nil && *expectedVersion > 0 {
+			var exists bool
+			if checkErr := ex.QueryRowContext(qCtx, `SELECT EXISTS(SELECT 1 FROM ventas WHERE id = $1)`, ventaID).Scan(&exists); checkErr == nil && exists {
+				return fmt.Errorf("%w: la venta fue modificada por otro usuario; actualizá y volvé a intentar", domain.ErrConflict)
+			}
+		}
 		return domain.ErrNotFound
 	}
 	return nil
@@ -137,7 +159,7 @@ func (r *PostgresSaleRepository) GetAllSales(ctx context.Context, includeCancell
 
 	rows, err := ex.QueryContext(qCtx, `
 		SELECT v.id, ve.nombre, COALESCE(c.nombre, 'Sin cliente'),
-		       c.telefono, v.total, v.payment_method, v.estado, v.tipo_entrega, v.created_at
+		       c.telefono, v.total, v.payment_method, v.estado, v.tipo_entrega, COALESCE(v.version, 1), v.created_at
 		FROM ventas v
 		JOIN vendedores ve ON v.vendedor_id = ve.id
 		LEFT JOIN clientes c ON v.cliente_id = c.id
@@ -158,7 +180,7 @@ func (r *PostgresSaleRepository) GetAllSales(ctx context.Context, includeCancell
 		v := &domain.VentaStats{Items: []domain.ProductItem{}}
 		var encVendedor, encCliente string
 		var encTelefono sql.NullString
-		if err := rows.Scan(&v.ID, &encVendedor, &encCliente, &encTelefono, &v.Total, &v.PaymentMethod, &v.Estado, &v.TipoEntrega, &v.CreatedAt); err != nil {
+		if err := rows.Scan(&v.ID, &encVendedor, &encCliente, &encTelefono, &v.Total, &v.PaymentMethod, &v.Estado, &v.TipoEntrega, &v.Version, &v.CreatedAt); err != nil {
 			return nil, err
 		}
 
@@ -239,14 +261,14 @@ func (r *PostgresSaleRepository) GetSaleByID(ctx context.Context, ventaID int) (
 
 	err := ex.QueryRowContext(qCtx, `
 		SELECT v.id, ve.nombre, COALESCE(c.nombre, ''), c.telefono, v.total,
-		       v.payment_method, v.estado, v.tipo_entrega, v.created_at
+		       v.payment_method, v.estado, v.tipo_entrega, COALESCE(v.version, 1), v.created_at
 		FROM ventas v
 		JOIN vendedores ve ON v.vendedor_id = ve.id
 		LEFT JOIN clientes c ON v.cliente_id = c.id
 		WHERE v.id = $1
 	`, ventaID).Scan(
 		&v.ID, &encVendedor, &encCliente, &encTelefono,
-		&v.Total, &v.PaymentMethod, &v.Estado, &v.TipoEntrega, &v.CreatedAt,
+		&v.Total, &v.PaymentMethod, &v.Estado, &v.TipoEntrega, &v.Version, &v.CreatedAt,
 	)
 	if err != nil {
 		return nil, mapNotFound(err)
@@ -627,6 +649,15 @@ func (r *PostgresSaleRepository) GetVendorsWithStats(ctx context.Context) ([]map
 
 // BelongsToVendor verifies whether a sale belongs to the given vendor ID.
 func (r *PostgresSaleRepository) BelongsToVendor(ctx context.Context, ventaID, vendedorID int) (bool, error) {
+	ownerID, err := r.GetVendorIDBySaleID(ctx, ventaID)
+	if err != nil {
+		return false, err
+	}
+	return ownerID == vendedorID, nil
+}
+
+// GetVendorIDBySaleID returns the vendor ID owning a given sale.
+func (r *PostgresSaleRepository) GetVendorIDBySaleID(ctx context.Context, ventaID int) (int, error) {
 	qCtx, cancel := withQueryTimeout(ctx, r.timeout)
 	defer cancel()
 
@@ -635,9 +666,9 @@ func (r *PostgresSaleRepository) BelongsToVendor(ctx context.Context, ventaID, v
 		SELECT vendedor_id FROM ventas WHERE id = $1
 	`, ventaID).Scan(&ownerID)
 	if err != nil {
-		return false, mapNotFound(err)
+		return 0, mapNotFound(err)
 	}
-	return ownerID == vendedorID, nil
+	return ownerID, nil
 }
 
 // GetVendorSummary computes scoped counts, amounts, sold products, and debtors for one vendor.

@@ -73,7 +73,7 @@ func (s *saleService) CreateSale(ctx context.Context, req *domain.CreateSaleRequ
 			total += subtotal
 		}
 
-		clienteID, err := s.upsertCustomer(txCtx, req.Cliente, int(req.TelefonoCliente), true)
+		clienteID, err := s.upsertCustomer(txCtx, vendedorID, req.Cliente, int(req.TelefonoCliente))
 		if err != nil {
 			return err
 		}
@@ -111,7 +111,7 @@ func (s *saleService) UpdateSale(ctx context.Context, ventaID int, req *domain.U
 			}
 		}
 
-		if err := s.saleRepo.UpdateSaleHeader(txCtx, ventaID, req.Estado, req.PaymentMethod, req.TipoEntrega); err != nil {
+		if err := s.saleRepo.UpdateSaleHeader(txCtx, ventaID, req.Estado, req.PaymentMethod, req.TipoEntrega, req.Version); err != nil {
 			return err
 		}
 
@@ -152,12 +152,21 @@ func (s *saleService) UpdateSale(ctx context.Context, ventaID int, req *domain.U
 		}
 
 		if req.Cliente != nil {
-			phoneSent := req.TelefonoCliente != nil
+			saleVendorID := 0
+			if req.VendedorID != nil && *req.VendedorID > 0 {
+				saleVendorID = *req.VendedorID
+			} else {
+				var err error
+				saleVendorID, err = s.saleRepo.GetVendorIDBySaleID(txCtx, ventaID)
+				if err != nil {
+					return err
+				}
+			}
 			phoneVal := 0
-			if phoneSent {
+			if req.TelefonoCliente != nil {
 				phoneVal = int(*req.TelefonoCliente)
 			}
-			clienteID, err := s.upsertCustomer(txCtx, *req.Cliente, phoneVal, phoneSent)
+			clienteID, err := s.upsertCustomer(txCtx, saleVendorID, *req.Cliente, phoneVal)
 			if err != nil {
 				return err
 			}
@@ -170,27 +179,22 @@ func (s *saleService) UpdateSale(ctx context.Context, ventaID int, req *domain.U
 	})
 }
 
-func (s *saleService) upsertCustomer(ctx context.Context, name string, phone int, phoneSent bool) (int, error) {
+func (s *saleService) upsertCustomer(ctx context.Context, vendedorID int, name string, phone int) (int, error) {
 	var telPtr *int
-	if phone != 0 {
+	if phone > 0 {
 		p := phone
 		telPtr = &p
 	}
 
-	id, existingPhone, found, err := s.customerRepo.GetByName(ctx, name)
+	id, found, err := s.customerRepo.GetByVendorNameAndPhone(ctx, vendedorID, name, phone)
 	if err != nil {
 		return 0, fmt.Errorf("looking up customer: %w", err)
 	}
 	if found {
-		if phoneSent && phone != existingPhone {
-			if err := s.customerRepo.UpdatePhone(ctx, id, telPtr); err != nil {
-				return 0, fmt.Errorf("updating customer phone: %w", err)
-			}
-		}
 		return id, nil
 	}
 
-	newID, err := s.customerRepo.Create(ctx, name, telPtr)
+	newID, err := s.customerRepo.Create(ctx, vendedorID, name, telPtr)
 	if err != nil {
 		return 0, fmt.Errorf("creating customer: %w", err)
 	}

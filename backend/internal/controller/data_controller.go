@@ -1,7 +1,9 @@
 package controller
 
 import (
+	"context"
 	"net/http"
+	"time"
 
 	"pizzas-ecos/internal/domain"
 	"pizzas-ecos/internal/logger"
@@ -10,10 +12,16 @@ import (
 	"pizzas-ecos/internal/validator"
 )
 
+// DBPinger abstracts database readiness verification (*sql.DB implements this).
+type DBPinger interface {
+	PingContext(ctx context.Context) error
+}
+
 // DataController handles initial bootstrap data, event settings, and administrative reset endpoints.
 type DataController struct {
 	dataService service.DataService
 	audit       *AuditRecorder
+	dbPinger    DBPinger
 }
 
 // NewDataController constructs a DataController.
@@ -24,6 +32,12 @@ func NewDataController(dataService service.DataService) *DataController {
 // WithAudit attaches an AuditRecorder to log config changes and database resets.
 func (c *DataController) WithAudit(audit *AuditRecorder) *DataController {
 	c.audit = audit
+	return c
+}
+
+// WithDBPinger attaches a database pinger for readiness probes (/api/v1/health/ready).
+func (c *DataController) WithDBPinger(pinger DBPinger) *DataController {
+	c.dbPinger = pinger
 	return c
 }
 
@@ -102,9 +116,26 @@ func (c *DataController) ClearDatabase(w http.ResponseWriter, r *http.Request) {
 	domain.WriteSuccess(w, http.StatusOK, map[string]interface{}{"status": "cleared"}, "Base de datos limpiada exitosamente")
 }
 
-// Health handles GET /api/v1/health.
+// Health handles GET /api/v1/health (liveness probe).
 func (c *DataController) Health(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(`{"status":"ok"}`))
+}
+
+// HealthReady handles GET /api/v1/health/ready (readiness probe verifying DB connectivity).
+func (c *DataController) HealthReady(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	if c.dbPinger != nil {
+		pingCtx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
+		if err := c.dbPinger.PingContext(pingCtx); err != nil {
+			logger.Error("Readiness probe DB ping failed", "HEALTH_DB_UNAVAILABLE", map[string]interface{}{"error": err.Error()})
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"status":"unavailable","database":"down"}`))
+			return
+		}
+	}
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(`{"status":"ready","database":"ok"}`))
 }

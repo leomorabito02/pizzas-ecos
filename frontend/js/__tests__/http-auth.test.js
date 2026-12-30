@@ -165,4 +165,64 @@ describe('HttpClient & AuthService', () => {
             expect.objectContaining({ method: 'GET' })
         );
     });
+
+    test('SalesApi.create forwards X-Idempotency-Key header when provided', async () => {
+        // Arrange
+        const fetchMock = jest.fn().mockResolvedValue(mockJsonResponse({ status: 201, data: { id: 55 } }, 201));
+        const storage = new StorageService({ local: createMemoryStorage(), session: createMemoryStorage() });
+        const client = new HttpClient({ config: createConfig(), storage, fetchImpl: fetchMock });
+        const salesApi = new SalesApi(client, createConfig());
+
+        // Act
+        await salesApi.create({ vendedor: 'Leo', cliente: 'Ana', items: [] }, { idempotencyKey: 'idem-key-12345678' });
+
+        // Assert
+        expect(fetchMock).toHaveBeenCalledWith(
+            '/api/v1/ventas',
+            expect.objectContaining({
+                method: 'POST',
+                headers: expect.objectContaining({
+                    'X-Idempotency-Key': 'idem-key-12345678'
+                })
+            })
+        );
+    });
+
+    test('retries transient 502/503 responses on GET and idempotent POST, but not plain POST', async () => {
+        // Arrange
+        const sleepMock = jest.fn().mockResolvedValue(undefined);
+        const fetchMock = jest.fn()
+            .mockResolvedValueOnce(mockJsonResponse({ message: 'Starting' }, 503))
+            .mockResolvedValueOnce(mockJsonResponse({ message: 'Bad Gateway' }, 502))
+            .mockResolvedValueOnce(mockJsonResponse({ status: 200, data: { ok: true } }, 200));
+        const storage = new StorageService({ local: createMemoryStorage(), session: createMemoryStorage() });
+        const client = new HttpClient({ config: createConfig(), storage, fetchImpl: fetchMock, sleepImpl: sleepMock });
+
+        // Act
+        const res = await client.request('/data');
+
+        // Assert
+        expect(res).toEqual({ status: 200, data: { ok: true } });
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+        expect(sleepMock).toHaveBeenCalledTimes(2);
+
+        // Plain POST without X-Idempotency-Key must NOT retry on 503
+        const postMock = jest.fn().mockResolvedValue(mockJsonResponse({ message: 'Down' }, 503));
+        const postClient = new HttpClient({ config: createConfig(), storage, fetchImpl: postMock, sleepImpl: sleepMock });
+        await expect(postClient.request('/ventas', { method: 'POST', body: '{}' })).rejects.toThrow('Down');
+        expect(postMock).toHaveBeenCalledTimes(1);
+
+        // POST WITH X-Idempotency-Key retries safely
+        const idemPostMock = jest.fn()
+            .mockResolvedValueOnce(mockJsonResponse({ message: 'Cold start' }, 503))
+            .mockResolvedValueOnce(mockJsonResponse({ status: 201, data: { id: 88 } }, 201));
+        const idemClient = new HttpClient({ config: createConfig(), storage, fetchImpl: idemPostMock, sleepImpl: sleepMock });
+        const created = await idemClient.request('/ventas', {
+            method: 'POST',
+            body: '{}',
+            headers: { 'X-Idempotency-Key': 'idem-retry-123456' }
+        });
+        expect(created).toEqual({ status: 201, data: { id: 88 } });
+        expect(idemPostMock).toHaveBeenCalledTimes(2);
+    });
 });

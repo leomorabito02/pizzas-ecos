@@ -68,6 +68,7 @@ func main() {
 	configRepo := repository.NewPostgresConfigRepository(db, cfg.QueryTimeout)
 	donationRepo := repository.NewPostgresDonationRepository(db, cryptoSvc, cfg.QueryTimeout)
 	auditRepo := repository.NewPostgresAuditRepository(db, cfg.QueryTimeout)
+	idempotencyRepo := repository.NewPostgresIdempotencyRepository(db, cfg.QueryTimeout)
 
 	// Services
 	saleSvc := service.NewSaleService(txManager, saleRepo, productRepo, vendorRepo, customerRepo, donationRepo)
@@ -94,11 +95,12 @@ func main() {
 		VendorCtrl:        controller.NewVendorController(vendorSvc).WithAudit(auditRec),
 		UserCtrl:          controller.NewUserController(userSvc).WithAudit(auditRec),
 		AuthCtrl:          controller.NewAuthController(authSvc).WithAudit(auditRec).WithActiveChecker(userRepo),
-		DataCtrl:          controller.NewDataController(dataSvc).WithAudit(auditRec),
+		DataCtrl:          controller.NewDataController(dataSvc).WithAudit(auditRec).WithDBPinger(db),
 		DonationCtrl:      controller.NewDonationController(donationSvc).WithAudit(auditRec),
 		AuditCtrl:         controller.NewAuditController(auditSvc),
 		JWTManager:        jwtManager,
 		ActiveUserChecker: userRepo,
+		IdempotencyStore:  idempotencyRepo,
 		GlobalLimiter:     globalLimiter,
 		LoginLimiter:      loginLimiter,
 		AllowedOrigins:    cfg.CORSAllowedOrigins,

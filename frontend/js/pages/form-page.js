@@ -1,5 +1,5 @@
 import { createAppContainer } from '../core/container.js';
-import { clearChildren, debounce, el, formatCurrency, icon, preventActiveNavReload } from '../core/dom.js';
+import { clearChildren, debounce, el, formatCurrency, generateIdempotencyKey, icon, preventActiveNavReload } from '../core/dom.js';
 import { validateSaleInput } from '../core/validators.js';
 import { buildWhatsAppMessage, buildWhatsAppURL, normalizeWhatsAppPhone } from '../core/whatsapp.js';
 import { setButtonLoading, showToast } from '../ui/feedback.js';
@@ -18,7 +18,8 @@ export function initFormPage(container = createAppContainer()) {
         lastCreatedSale: null,
         cancelConfirmArmed: false,
         isCancellingSale: false,
-        isSubmitting: false
+        isSubmitting: false,
+        pendingIdempotencyKey: null
     };
 
     const form = document.getElementById('ventaForm');
@@ -311,6 +312,7 @@ export function initFormPage(container = createAppContainer()) {
             qtyEl.textContent = String(current ? current.cantidad : 0);
         }
 
+        state.pendingIdempotencyKey = null;
         saveDraft();
         updateTotal();
         renderPedido();
@@ -323,6 +325,7 @@ export function initFormPage(container = createAppContainer()) {
             const qtyEl = document.getElementById(`qty-${removed.producto_id}`);
             if (qtyEl) qtyEl.textContent = '0';
         }
+        state.pendingIdempotencyKey = null;
         saveDraft();
         updateTotal();
         renderPedido();
@@ -341,13 +344,18 @@ export function initFormPage(container = createAppContainer()) {
         const frag = document.createDocumentFragment();
         clientes.forEach((c) => {
             const nombre = typeof c === 'string' ? c : c.nombre;
-            const telefono = typeof c === 'string' ? '' : (c.telefono || '');
+            const telefono = typeof c === 'string' ? '' : (c.telefono ? String(c.telefono) : '');
             frag.appendChild(
                 el('div', {
                     className: 'cliente-item',
-                    dataset: { nombre, telefono },
-                    text: nombre
-                })
+                    dataset: { nombre, telefono }
+                }, [
+                    el('span', { className: 'cliente-item-name', text: nombre }),
+                    el('span', {
+                        className: 'cliente-item-phone',
+                        text: telefono ? telefono : 'Sin teléfono'
+                    })
+                ])
             );
         });
         clientesList.appendChild(frag);
@@ -445,11 +453,13 @@ export function initFormPage(container = createAppContainer()) {
 
     const filterClientes = debounce((term) => {
         if (!clientesList) return;
-        const lower = term.toLowerCase();
+        const lower = term.trim().toLowerCase();
         let hasVisible = false;
         clientesList.querySelectorAll('.cliente-item').forEach((item) => {
-            const match = item.textContent.toLowerCase().includes(lower);
-            item.style.display = match ? 'block' : 'none';
+            const match = !lower ||
+                (item.dataset.nombre || '').toLowerCase().includes(lower) ||
+                (item.dataset.telefono || '').toLowerCase().includes(lower);
+            item.style.display = match ? '' : 'none';
             if (match) hasVisible = true;
         });
         if (vendedorInput?.value && hasVisible) {
@@ -520,10 +530,14 @@ export function initFormPage(container = createAppContainer()) {
         };
 
         state.isSubmitting = true;
+        if (!state.pendingIdempotencyKey) {
+            state.pendingIdempotencyKey = generateIdempotencyKey();
+        }
         setButtonLoading(submitBtn, true);
 
         try {
-            const createResp = await api.sales.create(payload);
+            const createResp = await api.sales.create(payload, { idempotencyKey: state.pendingIdempotencyKey });
+            state.pendingIdempotencyKey = null;
             const createdSaleId = createResp?.data?.id || createResp?.id || null;
             showToast('Venta registrada exitosamente', 'success');
 

@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -180,5 +181,74 @@ func TestRecoveryAndBodyLimit(t *testing.T) {
 	limited.ServeHTTP(recBody, httptest.NewRequest(http.MethodPost, "/", bytes.NewBufferString("0123456789012345")))
 	if recBody.Code != http.StatusRequestEntityTooLarge {
 		t.Errorf("BodyLimitMiddleware status = %d, want 413", recBody.Code)
+	}
+}
+
+type memoryIdempotencyStore struct {
+	data map[string]struct {
+		status int
+		body   []byte
+	}
+}
+
+func (m *memoryIdempotencyStore) Get(ctx context.Context, key, endpoint string) (int, []byte, bool, error) {
+	v, ok := m.data[key+"|"+endpoint]
+	return v.status, v.body, ok, nil
+}
+func (m *memoryIdempotencyStore) Save(ctx context.Context, key, endpoint string, statusCode int, body []byte) error {
+	m.data[key+"|"+endpoint] = struct {
+		status int
+		body   []byte
+	}{status: statusCode, body: append([]byte(nil), body...)}
+	return nil
+}
+
+func TestIdempotencyMiddleware_ReplaysDuplicateRequests(t *testing.T) {
+	// Arrange
+	store := &memoryIdempotencyStore{data: make(map[string]struct {
+		status int
+		body   []byte
+	})}
+	calls := 0
+	h := IdempotencyMiddleware(store)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"data":{"id":99}}`))
+	}))
+
+	// Act: first request
+	req1 := httptest.NewRequest(http.MethodPost, "/api/v1/ventas", nil)
+	req1.Header.Set(IdempotencyHeaderName, "uuid-1234-5678-90ab")
+	rec1 := httptest.NewRecorder()
+	h.ServeHTTP(rec1, req1)
+
+	// Act: duplicate retry with same key
+	req2 := httptest.NewRequest(http.MethodPost, "/api/v1/ventas", nil)
+	req2.Header.Set(IdempotencyHeaderName, "uuid-1234-5678-90ab")
+	rec2 := httptest.NewRecorder()
+	h.ServeHTTP(rec2, req2)
+
+	// Act: invalid short key
+	reqBad := httptest.NewRequest(http.MethodPost, "/api/v1/ventas", nil)
+	reqBad.Header.Set(IdempotencyHeaderName, "bad")
+	recBad := httptest.NewRecorder()
+	h.ServeHTTP(recBad, reqBad)
+
+	// Assert
+	if calls != 1 {
+		t.Errorf("handler calls = %d, want 1", calls)
+	}
+	if rec1.Code != http.StatusCreated || rec2.Code != http.StatusCreated {
+		t.Errorf("codes = (%d, %d), want (201, 201)", rec1.Code, rec2.Code)
+	}
+	if rec2.Header().Get("X-Idempotent-Replayed") != "true" {
+		t.Error("expected X-Idempotent-Replayed: true on duplicate request")
+	}
+	if rec2.Body.String() != `{"data":{"id":99}}` {
+		t.Errorf("replayed body = %q", rec2.Body.String())
+	}
+	if recBad.Code != http.StatusBadRequest {
+		t.Errorf("invalid key status = %d, want 400", recBad.Code)
 	}
 }

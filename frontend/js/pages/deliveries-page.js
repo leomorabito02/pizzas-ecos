@@ -253,18 +253,25 @@ export function initDeliveriesPage(container = createAppContainer()) {
         try {
             // Omit vendedor_id intentionally so any vendor can mark another vendor's sale as paid or delivered.
             await api.sales.update(saleId, {
+                ...(sale.version ? { version: sale.version } : {}),
                 estado: nextEstado,
                 payment_method: sale.payment_method || 'efectivo',
                 tipo_entrega: sale.tipo_entrega === 'delivery' ? 'envio' : (sale.tipo_entrega || 'envio')
             });
             sale.estado = nextEstado;
+            sale.version = (sale.version || 1) + 1;
             updateSummaryCounters();
             const label = nextEstado === 'entregada'
                 ? `Pedido #${saleId} marcado como Entregado`
                 : `Pedido #${saleId} marcado como Pagado`;
             showToast(label, 'success');
         } catch (err) {
-            showToast(`Error al actualizar pedido #${saleId}: ${err.message}`, 'error');
+            if (err.status === 409) {
+                showToast(`El pedido #${saleId} fue modificado por otra persona. Actualizando lista...`, 'warning');
+                await loadDeliveries({ bypassCache: true });
+            } else {
+                showToast(`Error al actualizar pedido #${saleId}: ${err.message}`, 'error');
+            }
         } finally {
             state.busySaleIds.delete(saleId);
             renderDeliveries();

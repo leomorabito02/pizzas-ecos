@@ -3,6 +3,7 @@ package controller
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -95,5 +96,29 @@ func TestSaleController_GetByVendor(t *testing.T) {
 	ctrl.GetByVendor(okRec, httptest.NewRequest(http.MethodGet, "/api/v1/ventas/vendedor?vendedor_id=3&limit=10&page=1", nil))
 	if okRec.Code != http.StatusOK {
 		t.Errorf("valid vendedor_id status = %d, want 200", okRec.Code)
+	}
+}
+
+type stubPinger struct {
+	err error
+}
+
+func (s stubPinger) PingContext(ctx context.Context) error { return s.err }
+
+func TestDataController_HealthReady(t *testing.T) {
+	// Arrange & Act: DB healthy -> 200
+	okCtrl := NewDataController(nil).WithDBPinger(stubPinger{err: nil})
+	okRec := httptest.NewRecorder()
+	okCtrl.HealthReady(okRec, httptest.NewRequest(http.MethodGet, "/api/v1/health/ready", nil))
+	if okRec.Code != http.StatusOK {
+		t.Errorf("healthy DB status = %d, want 200", okRec.Code)
+	}
+
+	// Arrange & Act: DB down -> 503
+	downCtrl := NewDataController(nil).WithDBPinger(stubPinger{err: errors.New("connection refused")})
+	downRec := httptest.NewRecorder()
+	downCtrl.HealthReady(downRec, httptest.NewRequest(http.MethodGet, "/api/v1/health/ready", nil))
+	if downRec.Code != http.StatusServiceUnavailable {
+		t.Errorf("down DB status = %d, want 503", downRec.Code)
 	}
 }

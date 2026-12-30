@@ -153,8 +153,13 @@ export function createSaleEditModal({ salesApi, onSaved }) {
                 const frag = document.createDocumentFragment();
                 clientes.forEach((c) => {
                     const nombre = typeof c === 'string' ? c : c.nombre;
-                    const telefono = typeof c === 'string' ? '' : (c.telefono || '');
-                    frag.appendChild(el('div', { className: 'cliente-item', dataset: { nombre, telefono }, text: nombre }));
+                    const telefono = typeof c === 'string' ? '' : (c.telefono ? String(c.telefono) : '');
+                    frag.appendChild(
+                        el('div', { className: 'cliente-item', dataset: { nombre, telefono } }, [
+                            el('span', { className: 'cliente-item-name', text: nombre }),
+                            el('span', { className: 'cliente-item-phone', text: telefono || 'Sin teléfono' })
+                        ])
+                    );
                 });
                 clientesList.appendChild(frag);
             }
@@ -223,6 +228,7 @@ export function createSaleEditModal({ salesApi, onSaved }) {
 
         const payload = {
             ...(activeVendorId ? { vendedor_id: activeVendorId } : {}),
+            ...(ventaEnEdicion.version ? { version: ventaEnEdicion.version } : {}),
             estado: estadoEl?.value || 'sin_pagar',
             payment_method: pagoEl?.value || 'efectivo',
             tipo_entrega: entregaEl?.value || 'envio',
@@ -242,7 +248,15 @@ export function createSaleEditModal({ salesApi, onSaved }) {
                 await onSaved();
             }
         } catch (err) {
-            showToast(`Error al actualizar: ${err.message}`, 'error');
+            if (err.status === 409) {
+                showToast('Esta venta fue modificada por otra persona. Actualizando...', 'warning');
+                close();
+                if (typeof onSaved === 'function') {
+                    await onSaved();
+                }
+            } else {
+                showToast(`Error al actualizar: ${err.message}`, 'error');
+            }
         } finally {
             isSaving = false;
             setButtonLoading(saveBtn, false);
@@ -287,9 +301,21 @@ export function createSaleEditModal({ salesApi, onSaved }) {
     });
 
     clienteEl?.addEventListener('input', () => {
+        const name = clienteEl.value.trim();
         if (subtitleEl) {
-            const name = clienteEl.value.trim();
             subtitleEl.textContent = name ? `Pedido de ${name}` : '';
+        }
+        if (clientesList) {
+            const lower = name.toLowerCase();
+            let hasVisible = false;
+            clientesList.querySelectorAll('.cliente-item').forEach((item) => {
+                const match = !lower ||
+                    (item.dataset.nombre || '').toLowerCase().includes(lower) ||
+                    (item.dataset.telefono || '').toLowerCase().includes(lower);
+                item.style.display = match ? '' : 'none';
+                if (match) hasVisible = true;
+            });
+            clientesDropdown?.classList.toggle('hidden', !hasVisible);
         }
     });
 

@@ -23,12 +23,13 @@ type TxManager interface {
 type SaleRepository interface {
 	InsertSale(ctx context.Context, clienteID *int, vendedorID int, total float64, paymentMethod, estado, tipoEntrega string) (int, error)
 	InsertSaleDetail(ctx context.Context, ventaID int, item domain.ProductItem) error
-	UpdateSaleHeader(ctx context.Context, ventaID int, estado, paymentMethod, tipoEntrega string) error
+	UpdateSaleHeader(ctx context.Context, ventaID int, estado, paymentMethod, tipoEntrega string, expectedVersion *int) error
 	UpdateSaleCustomer(ctx context.Context, ventaID, clienteID int) error
 	DeleteSaleDetails(ctx context.Context, ventaID int, detailIDs []int) error
 	UpdateSaleDetail(ctx context.Context, ventaID, detailID, cantidad int, subtotal float64) error
 	RecalculateSaleTotal(ctx context.Context, ventaID int) (float64, error)
 	BelongsToVendor(ctx context.Context, ventaID, vendedorID int) (bool, error)
+	GetVendorIDBySaleID(ctx context.Context, ventaID int) (int, error)
 	GetSaleByID(ctx context.Context, ventaID int) (*domain.VentaStats, error)
 	GetAllSales(ctx context.Context, includeCancelled bool, limit, offset, vendedorID int) ([]domain.VentaStats, error)
 	GetSummary(ctx context.Context) (map[string]interface{}, error)
@@ -55,13 +56,12 @@ type VendorRepository interface {
 	Delete(ctx context.Context, id int) error
 }
 
-// CustomerRepository handles persistence for encrypted customers.
+// CustomerRepository handles persistence for encrypted customers scoped per vendor and phone.
 type CustomerRepository interface {
 	GetByVendor(ctx context.Context) (map[string][]domain.Cliente, error)
 	GetByVendorID(ctx context.Context, vendedorID int) ([]domain.Cliente, error)
-	GetByName(ctx context.Context, name string) (id int, phone int, found bool, err error)
-	Create(ctx context.Context, name string, phone *int) (int, error)
-	UpdatePhone(ctx context.Context, id int, phone *int) error
+	GetByVendorNameAndPhone(ctx context.Context, vendedorID int, name string, phone int) (id int, found bool, err error)
+	Create(ctx context.Context, vendedorID int, name string, phone *int) (int, error)
 }
 
 // UserRepository handles persistence for encrypted users and password hashes.

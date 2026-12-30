@@ -66,6 +66,7 @@ type UpdateSaleItem struct {
 // UpdateSaleRequest represents the strictly typed payload to update an existing sale.
 type UpdateSaleRequest struct {
 	VendedorID        *int             `json:"vendedor_id,omitempty"`
+	Version           *int             `json:"version,omitempty"`
 	Estado            string           `json:"estado"`
 	PaymentMethod     string           `json:"payment_method"`
 	TipoEntrega       string           `json:"tipo_entrega"`
@@ -85,6 +86,7 @@ type VentaStats struct {
 	PaymentMethod   string        `json:"payment_method"`
 	Estado          string        `json:"estado"`
 	TipoEntrega     string        `json:"tipo_entrega"`
+	Version         int           `json:"version"`
 	CreatedAt       time.Time     `json:"created_at"`
 	Items           []ProductItem `json:"items"`
 }

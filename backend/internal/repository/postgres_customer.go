@@ -3,8 +3,9 @@ package repository
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -12,7 +13,8 @@ import (
 	"pizzas-ecos/internal/security"
 )
 
-// PostgresCustomerRepository implements CustomerRepository backed by PostgreSQL.
+// PostgresCustomerRepository implements CustomerRepository backed by PostgreSQL,
+// isolating customers by (vendedor_id, nombre_hash, telefono_hash).
 type PostgresCustomerRepository struct {
 	db      *sql.DB
 	crypto  *security.CryptoService
@@ -24,21 +26,27 @@ func NewPostgresCustomerRepository(db *sql.DB, crypto *security.CryptoService, t
 	return &PostgresCustomerRepository{db: db, crypto: crypto, timeout: timeout}
 }
 
+func (r *PostgresCustomerRepository) phoneHash(phone int) string {
+	if phone <= 0 {
+		return ""
+	}
+	return r.crypto.HMACField(strconv.Itoa(phone))
+}
+
 func (r *PostgresCustomerRepository) GetByVendor(ctx context.Context) (map[string][]domain.Cliente, error) {
 	qCtx, cancel := withQueryTimeout(ctx, r.timeout)
 	defer cancel()
 
 	result := make(map[string][]domain.Cliente)
 	rows, err := execerFromContext(qCtx, r.db).QueryContext(qCtx, `
-		SELECT DISTINCT
+		SELECT
 			v.nombre,
 			c.id,
 			c.nombre,
 			COALESCE(c.telefono, '')
-		FROM ventas vt
-		JOIN vendedores v ON vt.vendedor_id = v.id
-		JOIN clientes c ON vt.cliente_id = c.id
-		ORDER BY v.nombre, c.nombre
+		FROM clientes c
+		JOIN vendedores v ON c.vendedor_id = v.id
+		ORDER BY c.id ASC
 	`)
 	if err != nil {
 		return nil, err
@@ -73,6 +81,17 @@ func (r *PostgresCustomerRepository) GetByVendor(ctx context.Context) (map[strin
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+
+	for vName, list := range result {
+		sort.Slice(list, func(i, j int) bool {
+			li, lj := strings.ToLower(list[i].Nombre), strings.ToLower(list[j].Nombre)
+			if li != lj {
+				return li < lj
+			}
+			return list[i].Telefono < list[j].Telefono
+		})
+		result[vName] = list
+	}
 	return result, nil
 }
 
@@ -81,11 +100,10 @@ func (r *PostgresCustomerRepository) GetByVendorID(ctx context.Context, vendedor
 	defer cancel()
 
 	rows, err := execerFromContext(qCtx, r.db).QueryContext(qCtx, `
-		SELECT DISTINCT c.id, c.nombre, COALESCE(c.telefono, '')
-		FROM ventas vt
-		JOIN clientes c ON vt.cliente_id = c.id
-		WHERE vt.vendedor_id = $1
-		ORDER BY c.nombre
+		SELECT c.id, c.nombre, COALESCE(c.telefono, '')
+		FROM clientes c
+		WHERE c.vendedor_id = $1
+		ORDER BY c.id ASC
 	`, vendedorID)
 	if err != nil {
 		return nil, err
@@ -116,36 +134,81 @@ func (r *PostgresCustomerRepository) GetByVendorID(ctx context.Context, vendedor
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+
+	sort.Slice(clientes, func(i, j int) bool {
+		li, lj := strings.ToLower(clientes[i].Nombre), strings.ToLower(clientes[j].Nombre)
+		if li != lj {
+			return li < lj
+		}
+		return clientes[i].Telefono < clientes[j].Telefono
+	})
 	return clientes, nil
 }
 
-func (r *PostgresCustomerRepository) GetByName(ctx context.Context, name string) (int, int, bool, error) {
+// GetByVendorNameAndPhone looks up an exact customer match for (vendedor_id, nombre_hash, telefono_hash),
+// lazily backfilling telefono_hash for pre-migration rows so lookups stay idempotent.
+func (r *PostgresCustomerRepository) GetByVendorNameAndPhone(ctx context.Context, vendedorID int, name string, phone int) (int, bool, error) {
 	qCtx, cancel := withQueryTimeout(ctx, r.timeout)
 	defer cancel()
 
-	var id int
-	var encTel sql.NullString
-	hash := r.crypto.HMACField(name)
-	err := execerFromContext(qCtx, r.db).QueryRowContext(qCtx, `
-		SELECT id, telefono FROM clientes WHERE nombre_hash = $1
-	`, hash).Scan(&id, &encTel)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, 0, false, nil
-	}
+	ex := execerFromContext(qCtx, r.db)
+	nameHash := r.crypto.HMACField(name)
+	targetPhoneHash := r.phoneHash(phone)
+
+	rows, err := ex.QueryContext(qCtx, `
+		SELECT id, COALESCE(telefono, ''), COALESCE(telefono_hash, '')
+		FROM clientes
+		WHERE vendedor_id = $1 AND nombre_hash = $2
+		ORDER BY id ASC
+	`, vendedorID, nameHash)
 	if err != nil {
-		return 0, 0, false, err
+		return 0, false, err
+	}
+	defer rows.Close()
+
+	type candidate struct {
+		id        int
+		encTel    string
+		phoneHash string
+	}
+	var candidates []candidate
+	for rows.Next() {
+		var c candidate
+		if err := rows.Scan(&c.id, &c.encTel, &c.phoneHash); err != nil {
+			return 0, false, err
+		}
+		candidates = append(candidates, c)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, false, err
 	}
 
-	tel := 0
-	if encTel.Valid && encTel.String != "" {
-		if decTel, err := r.crypto.Decrypt(encTel.String); err == nil {
-			_, _ = fmt.Sscanf(decTel, "%d", &tel)
+	for _, c := range candidates {
+		if c.phoneHash == targetPhoneHash {
+			// Legacy row check: if targetPhoneHash is empty and row actually has an encrypted phone, skip it
+			if targetPhoneHash == "" && c.encTel != "" {
+				continue
+			}
+			return c.id, true, nil
+		}
+		// Lazy backfill for pre-migration rows that have encrypted telefono but empty telefono_hash
+		if c.phoneHash == "" && c.encTel != "" && targetPhoneHash != "" {
+			if decTel, err := r.crypto.Decrypt(c.encTel); err == nil {
+				var existingPhone int
+				_, _ = fmt.Sscanf(decTel, "%d", &existingPhone)
+				if existingPhone == phone {
+					_, _ = ex.ExecContext(qCtx, `UPDATE clientes SET telefono_hash = $1 WHERE id = $2`, targetPhoneHash, c.id)
+					return c.id, true, nil
+				}
+			}
 		}
 	}
-	return id, tel, true, nil
+
+	return 0, false, nil
 }
 
-func (r *PostgresCustomerRepository) Create(ctx context.Context, name string, phone *int) (int, error) {
+// Create inserts a vendor-scoped customer idempotently using the composite unique index.
+func (r *PostgresCustomerRepository) Create(ctx context.Context, vendedorID int, name string, phone *int) (int, error) {
 	qCtx, cancel := withQueryTimeout(ctx, r.timeout)
 	defer cancel()
 
@@ -153,41 +216,26 @@ func (r *PostgresCustomerRepository) Create(ctx context.Context, name string, ph
 	if err != nil {
 		return 0, fmt.Errorf("encrypting customer name: %w", err)
 	}
-	hash := r.crypto.HMACField(name)
+	nameHash := r.crypto.HMACField(name)
 
-	ex := execerFromContext(qCtx, r.db)
-	var id int64
-	if phone != nil {
-		encTel, err := r.crypto.Encrypt(fmt.Sprintf("%d", *phone))
+	var encTel sql.NullString
+	pHash := ""
+	if phone != nil && *phone > 0 {
+		enc, err := r.crypto.Encrypt(strconv.Itoa(*phone))
 		if err != nil {
 			return 0, fmt.Errorf("encrypting customer phone: %w", err)
 		}
-		err = ex.QueryRowContext(qCtx, `
-			INSERT INTO clientes (nombre, nombre_hash, telefono)
-			VALUES ($1, $2, $3) RETURNING id
-		`, encNombre, hash, encTel).Scan(&id)
-		return int(id), err
+		encTel = sql.NullString{String: enc, Valid: true}
+		pHash = r.phoneHash(*phone)
 	}
 
-	err = ex.QueryRowContext(qCtx, `
-		INSERT INTO clientes (nombre, nombre_hash) VALUES ($1, $2) RETURNING id
-	`, encNombre, hash).Scan(&id)
+	var id int64
+	err = execerFromContext(qCtx, r.db).QueryRowContext(qCtx, `
+		INSERT INTO clientes (vendedor_id, nombre, nombre_hash, telefono, telefono_hash)
+		VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (vendedor_id, nombre_hash, telefono_hash) WHERE vendedor_id IS NOT NULL
+		DO UPDATE SET nombre = EXCLUDED.nombre
+		RETURNING id
+	`, vendedorID, encNombre, nameHash, encTel, pHash).Scan(&id)
 	return int(id), err
-}
-
-func (r *PostgresCustomerRepository) UpdatePhone(ctx context.Context, id int, phone *int) error {
-	qCtx, cancel := withQueryTimeout(ctx, r.timeout)
-	defer cancel()
-
-	ex := execerFromContext(qCtx, r.db)
-	if phone == nil {
-		_, err := ex.ExecContext(qCtx, `UPDATE clientes SET telefono = NULL WHERE id = $1`, id)
-		return err
-	}
-	encTel, err := r.crypto.Encrypt(fmt.Sprintf("%d", *phone))
-	if err != nil {
-		return fmt.Errorf("encrypting customer phone: %w", err)
-	}
-	_, err = ex.ExecContext(qCtx, `UPDATE clientes SET telefono = $1 WHERE id = $2`, encTel, id)
-	return err
 }
