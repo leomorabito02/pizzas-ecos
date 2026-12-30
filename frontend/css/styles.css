@@ -178,10 +178,18 @@ body {
     margin-bottom: 0;
 }
 
-label {
+label,
+.form-label {
     font-size: 12px;
     font-weight: 500;
     color: var(--md-sys-color-on-surface-variant);
+}
+
+.chips-fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
 }
 
 input[type="text"],

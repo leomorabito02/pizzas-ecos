@@ -101,22 +101,22 @@
                 <legend><span class="material-symbols-outlined">payments</span> Detalles de Pago</legend>
                 
                 <div class="form-group">
-                    <label>Método de Pago:</label>
+                    <span class="form-label" id="label-chips-pago">Método de Pago:</span>
                     <input type="hidden" id="payment_method" name="payment_method">
-                    <div class="chips-container" id="chips-pago">
+                    <fieldset class="chips-container chips-fieldset" id="chips-pago" aria-labelledby="label-chips-pago">
                         <button type="button" class="chip-btn" data-value="efectivo">Efectivo</button>
                         <button type="button" class="chip-btn" data-value="transferencia">Transferencia</button>
-                    </div>
+                    </fieldset>
                 </div>
                 
                 <div class="form-group">
-                    <label>Estado:</label>
+                    <span class="form-label" id="label-chips-estado">Estado:</span>
                     <input type="hidden" id="estado" name="estado">
-                    <div class="chips-container" id="chips-estado">
+                    <fieldset class="chips-container chips-fieldset" id="chips-estado" aria-labelledby="label-chips-estado">
                         <button type="button" class="chip-btn" data-value="sin_pagar">Sin Pagar</button>
                         <button type="button" class="chip-btn" data-value="pagada">Pagada</button>
                         <button type="button" class="chip-btn" data-value="entregada">Entregada</button>
-                    </div>
+                    </fieldset>
                 </div>
             </fieldset>
 
@@ -226,7 +226,7 @@
         <div class="footer-bottom">
             <div class="footer-credit">
                 Hecho por <strong>Leo Morabito</strong> | 
-                <a href="https://github.com/leomorabito02" target="_blank" rel="noopener noreferrer" style="color: inherit;">GitHub</a>
+                <a href="https://github.com/leomorabito02" target="_blank" rel="noopener noreferrer" style="color: inherit;">GitHub</a> | v3
             </div>
         </div>
     </footer>

@@ -316,7 +316,7 @@ func TestPostgresDonationRepository(t *testing.T) {
 	}
 }
 
-func TestPostgresUserRepository(t *testing.T) {
+func TestPostgresUserRepository_Reads(t *testing.T) {
 	// Arrange
 	db, mock := newMockDB(t)
 	cryptoSvc := newTestCrypto(t)
@@ -362,6 +362,13 @@ func TestPostgresUserRepository(t *testing.T) {
 	if count, err := repo.CountActiveByRole(context.Background(), "superadmin"); err != nil || count != 2 {
 		t.Fatalf("CountActiveByRole = (%d, %v)", count, err)
 	}
+}
+
+func TestPostgresUserRepository_Mutations(t *testing.T) {
+	// Arrange
+	db, mock := newMockDB(t)
+	cryptoSvc := newTestCrypto(t)
+	repo := NewPostgresUserRepository(db, cryptoSvc, 5*time.Second)
 
 	mock.ExpectExec("UPDATE usuarios SET last_login_at").WillReturnResult(sqlmock.NewResult(0, 1))
 	if err := repo.UpdateLastLogin(context.Background(), 1); err != nil {
